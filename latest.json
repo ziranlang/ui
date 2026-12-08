@@ -1,0 +1,534 @@
+{
+  "assets": {
+    "files": {
+      "dialog.css": "13f07e06bbd31bb329f2acb46bf3603c31883b7b93a3ce9d928abfc583a46092",
+      "popover.css": "2fe1f79616e37db42157a88ce6af0acba35417f5c7e30e37a4da2080645d6a0d",
+      "text-fit.css": "3ac91d8eae995c3b6588ab84ba5bf37a4449120c3621a1e12d7b613e518a6f08",
+      "time-picker.css": "2adbadc4e36e181eb90679c9221f8e17074ab679a6df6b5f7acfadc3e2e54a7a",
+      "tooltip.css": "24810918587d6ab6b6a30b2bb8cebd830d6c4a64ad02c2d9205be5e1bc4cfda7"
+    }
+  },
+  "bundle": {
+    "file": "bundle.tar",
+    "sha256": "c9eb1a80945d934e1865d15aad4c10a2317e1cd457a2c15890d8f22523d89827"
+  },
+  "commit": "ca810c59c6186ab765d3dcaec1dca39c8bcc8d7c",
+  "dependencies": {
+    "ziran/scroll": {
+      "commit": "eb0c1843ebe58d293c1cab96c770f5a9cecb2aee",
+      "source": "sibling:scroll"
+    },
+    "ziran/text": {
+      "commit": "4d814fcd8f345ebd25f79f3fe3cd68f0f2e39326",
+      "source": "sibling:text"
+    },
+    "ziran/time": {
+      "commit": "7a5c69aae61393d4ac57b1ea7a0cd993f0b2a93e",
+      "source": "sibling:time"
+    }
+  },
+  "dirty": false,
+  "entries": {
+    "animation": {
+      "api": {
+        "entry": -1,
+        "functions": 4,
+        "modules": [
+          {
+            "exports": [
+              {
+                "name": "animationClock",
+                "type": "() => { \"frame\": (arg0: number) => void; \"elapsed\": () => number; }"
+              }
+            ],
+            "id": "animation.ts"
+          }
+        ],
+        "services": [],
+        "view": -1
+      },
+      "file": "animation.zx",
+      "interface": "animation.zx.d.ts",
+      "interface_sha256": "593a8a0249be1cbd105b64c6222c92fbbcd9c182fe6430303f98f6c69ad99b14",
+      "kind": "library",
+      "sha256": "081d339f116c2a55ae0f5cc4cbef321d365fdd076139406b46f9028de66cb60a",
+      "source": "animation.ts"
+    },
+    "dialog": {
+      "api": {
+        "entry": -1,
+        "functions": 14,
+        "modules": [
+          {
+            "exports": [
+              {
+                "name": "DialogActions",
+                "type": "(arg0: { \"children\"?: unknown; }) => import(\"ziran\").Element"
+              },
+              {
+                "name": "DialogBody",
+                "type": "(arg0: { \"children\"?: unknown; }) => import(\"ziran\").Element"
+              },
+              {
+                "name": "Dialog",
+                "type": "(arg0: { \"scrollable\"?: boolean; \"children\"?: unknown; \"onCancel\": () => void; \"width\": () => number; \"label\": () => string; \"open\": () => boolean; \"id\": string; }) => import(\"ziran\").Element"
+              }
+            ],
+            "id": "dialog.tsx"
+          }
+        ],
+        "services": [],
+        "view": -1
+      },
+      "file": "dialog.zx",
+      "interface": "dialog.zx.d.ts",
+      "interface_sha256": "c6b948da56506bf297160504807c656cab8d26dd4fa9a4220de16a4f071dac38",
+      "kind": "library",
+      "sha256": "0f5000fd63a6cd1facb181835df03a02bad86ad0dbf6d5df4f7f66b8a0626f20",
+      "source": "dialog.tsx"
+    },
+    "drag": {
+      "api": {
+        "entry": -1,
+        "functions": 10,
+        "modules": [
+          {
+            "exports": [
+              {
+                "name": "scrollBy",
+                "type": "(arg0: number) => boolean"
+              }
+            ],
+            "id": "../scroll/index.ts"
+          },
+          {
+            "exports": [
+              {
+                "name": "dragGesture",
+                "type": "(arg0: { \"edge\"?: () => { \"bottom\": number; \"top\": number; }; \"drop\": (arg0: string, arg1: { \"y\": number; \"x\": number; }) => void; \"move\": (arg0: string, arg1: { \"y\": number; \"x\": number; }) => void; \"tap\": (arg0: string) => void; }) => { \"frame\": (arg0: number) => boolean; \"click\": (arg0: string, arg1: { \"altKey\": boolean; \"ctrlKey\": boolean; \"shiftKey\": boolean; \"detail\": number; \"button\": number; \"clientY\": number; \"clientX\": number; }) => void; \"cancel\": () => void; \"release\": (arg0: { \"pointerType\": string; \"altKey\": boolean; \"ctrlKey\": boolean; \"shiftKey\": boolean; \"detail\": number; \"button\": number; \"clientY\": number; \"clientX\": number; }) => void; \"move\": (arg0: { \"pointerType\": string; \"altKey\": boolean; \"ctrlKey\": boolean; \"shiftKey\": boolean; \"detail\": number; \"button\": number; \"clientY\": number; \"clientX\": number; }) => false | void; \"start\": (arg0: string, arg1: { \"pointerType\": string; \"altKey\": boolean; \"ctrlKey\": boolean; \"shiftKey\": boolean; \"detail\": number; \"button\": number; \"clientY\": number; \"clientX\": number; }) => void; \"point\": { \"value\": { \"y\": number; \"x\": number; }; }; \"moving\": { \"value\": boolean; }; \"active\": { \"value\": string; }; }"
+              }
+            ],
+            "id": "drag.ts"
+          }
+        ],
+        "services": [
+          "scroll"
+        ],
+        "view": -1
+      },
+      "file": "drag.zx",
+      "interface": "drag.zx.d.ts",
+      "interface_sha256": "827339091fa30cd6ef158bd32b35e075fdac463021614ed0391a33cb590764f9",
+      "kind": "library",
+      "sha256": "fcd40aeee147883c55bf99a3a676c044ff2e6689381bfe5a18c5655e8ccb8a1e",
+      "source": "drag.ts"
+    },
+    "grid": {
+      "api": {
+        "entry": -1,
+        "functions": 2,
+        "modules": [
+          {
+            "exports": [
+              {
+                "name": "gridRows",
+                "type": "(arg0: Array<number>, arg1: number) => Array<Array<number>>"
+              }
+            ],
+            "id": "grid.ts"
+          }
+        ],
+        "services": [],
+        "view": -1
+      },
+      "file": "grid.zx",
+      "interface": "grid.zx.d.ts",
+      "interface_sha256": "261a1a474504a69c79972e94ca22cc02e8dfd0fd07aece25624d676f5d3afb5e",
+      "kind": "library",
+      "sha256": "93774d41ed27ac155eb5a2618fd6a20e284a384c9707967532ca32fc90a3ade1",
+      "source": "grid.ts"
+    },
+    "popover": {
+      "api": {
+        "entry": -1,
+        "functions": 11,
+        "modules": [
+          {
+            "exports": [
+              {
+                "name": "Popover",
+                "type": "(arg0: { \"children\"?: unknown; \"className\"?: string; \"width\"?: number | () => number; \"placement\"?: \"bottom-start\" | \"bottom-end\" | \"top-start\" | \"top-end\"; \"onClose\": () => void; \"open\": () => boolean; \"position\"?: () => { \"y\": number; \"x\": number; }; \"anchor\"?: string; \"id\": string; }) => import(\"ziran\").Element"
+              }
+            ],
+            "id": "popover.tsx"
+          }
+        ],
+        "services": [],
+        "view": -1
+      },
+      "file": "popover.zx",
+      "interface": "popover.zx.d.ts",
+      "interface_sha256": "74655a911ec92be3a92c7db8eddca7aee73829b2dc5e071db62569db254edced",
+      "kind": "library",
+      "sha256": "b10b06f57455ea31b93817d0dcf109b2bab8f6c392961eb18916b5917e132356",
+      "source": "popover.tsx"
+    },
+    "scroll-motion": {
+      "api": {
+        "entry": -1,
+        "functions": 10,
+        "modules": [
+          {
+            "exports": [
+              {
+                "name": "scrollFrame",
+                "type": "(arg0: { \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }, arg1: number, arg2: number) => boolean"
+              },
+              {
+                "name": "scrollRelease",
+                "type": "(arg0: { \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }) => void"
+              },
+              {
+                "name": "scrollDrag",
+                "type": "(arg0: { \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }, arg1: number, arg2: number) => void"
+              },
+              {
+                "name": "scrollBegin",
+                "type": "(arg0: { \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }, arg1: number) => void"
+              },
+              {
+                "name": "scrollGlide",
+                "type": "(arg0: { \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }, arg1: number, arg2: number) => void"
+              },
+              {
+                "name": "scrollTo",
+                "type": "(arg0: { \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }, arg1: number, arg2: number) => void"
+              },
+              {
+                "name": "scrollMotion",
+                "type": "() => { \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }"
+              }
+            ],
+            "id": "scroll-motion.ts"
+          }
+        ],
+        "services": [],
+        "view": -1
+      },
+      "file": "scroll-motion.zx",
+      "interface": "scroll-motion.zx.d.ts",
+      "interface_sha256": "5702477e3f0900fa309b9e3b7ae047652f470d3ed9f336f1ca8015cd7c52b714",
+      "kind": "library",
+      "sha256": "91194e6b496c7de805fa82531a27279c10be1743d9f0a3a3b6282458e5b6607d",
+      "source": "scroll-motion.ts"
+    },
+    "text-fit": {
+      "api": {
+        "entry": -1,
+        "functions": 11,
+        "modules": [
+          {
+            "exports": [
+              {
+                "name": "chooseTextFit",
+                "type": "(arg0: Array<number>, arg1: Array<number>, arg2: number) => { \"naturalHeight\": number; \"height\": number; \"size\": number; }"
+              }
+            ],
+            "id": "../text/fit.ts"
+          },
+          {
+            "exports": [
+              {
+                "name": "fitText",
+                "type": "(arg0: string, arg1: () => string, arg2: () => number, arg3: () => number, arg4: number, arg5: number) => { \"layout\": () => { \"naturalHeight\": number; \"height\": number; \"size\": number; }; \"measurements\": import(\"ziran\").Element; }"
+              }
+            ],
+            "id": "text-fit.tsx"
+          }
+        ],
+        "services": [],
+        "view": -1
+      },
+      "file": "text-fit.zx",
+      "interface": "text-fit.zx.d.ts",
+      "interface_sha256": "918e7dbf66b1eb5f5fa744da94f5bc48bf93f026965dd99e0efece90bc984398",
+      "kind": "library",
+      "sha256": "8d20e339223cfed2e231444111680eda3b876e6a75b367dd48da9a0de8828a8b",
+      "source": "text-fit.tsx"
+    },
+    "time-picker": {
+      "api": {
+        "entry": -1,
+        "functions": 114,
+        "modules": [
+          {
+            "exports": [
+              {
+                "name": "dayOrdinal",
+                "type": "(arg0: number) => number"
+              },
+              {
+                "name": "containsDay",
+                "type": "(arg0: number, arg1: number) => number"
+              },
+              {
+                "name": "calendarDate",
+                "type": "(arg0: number) => number"
+              },
+              {
+                "name": "lastDayOfMonth",
+                "type": "(arg0: number, arg1: number) => number"
+              },
+              {
+                "name": "weekday",
+                "type": "(arg0: number) => number"
+              }
+            ],
+            "id": "../time/calendar.ts"
+          },
+          {
+            "exports": [
+              {
+                "name": "fromLocalMinute",
+                "type": "(arg0: number, arg1: number) => number"
+              },
+              {
+                "name": "dateText",
+                "type": "(arg0: number) => string"
+              },
+              {
+                "name": "clockMinute",
+                "type": "(arg0: string) => number"
+              },
+              {
+                "name": "clockText",
+                "type": "(arg0: number) => string"
+              },
+              {
+                "name": "today",
+                "type": "() => number"
+              },
+              {
+                "name": "localMinute",
+                "type": "(arg0: number) => number"
+              },
+              {
+                "name": "localDate",
+                "type": "(arg0: number) => number"
+              },
+              {
+                "name": "now",
+                "type": "() => number"
+              }
+            ],
+            "id": "../time/time.ts"
+          },
+          {
+            "exports": [
+              {
+                "name": "pickerOffset",
+                "type": "(arg0: number, arg1: number, arg2: number) => number"
+              },
+              {
+                "name": "pickerStep",
+                "type": "(arg0: number, arg1: number, arg2: number, arg3: number) => number"
+              },
+              {
+                "name": "pickerPick",
+                "type": "(arg0: number, arg1: number, arg2: number) => number"
+              },
+              {
+                "name": "pickerPart",
+                "type": "(arg0: number, arg1: number) => number"
+              },
+              {
+                "name": "pickerClamp",
+                "type": "(arg0: number) => number"
+              }
+            ],
+            "id": "../time/picker.ts"
+          },
+          {
+            "exports": [
+              {
+                "name": "Popover",
+                "type": "(arg0: { \"children\"?: unknown; \"className\"?: string; \"width\"?: number | () => number; \"placement\"?: \"bottom-start\" | \"bottom-end\" | \"top-start\" | \"top-end\"; \"onClose\": () => void; \"open\": () => boolean; \"position\"?: () => { \"y\": number; \"x\": number; }; \"anchor\"?: string; \"id\": string; }) => import(\"ziran\").Element"
+              }
+            ],
+            "id": "popover.tsx"
+          },
+          {
+            "exports": [
+              {
+                "name": "scrollFrame",
+                "type": "(arg0: { \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }, arg1: number, arg2: number) => boolean"
+              },
+              {
+                "name": "scrollRelease",
+                "type": "(arg0: { \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }) => void"
+              },
+              {
+                "name": "scrollDrag",
+                "type": "(arg0: { \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }, arg1: number, arg2: number) => void"
+              },
+              {
+                "name": "scrollBegin",
+                "type": "(arg0: { \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }, arg1: number) => void"
+              },
+              {
+                "name": "scrollGlide",
+                "type": "(arg0: { \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }, arg1: number, arg2: number) => void"
+              },
+              {
+                "name": "scrollTo",
+                "type": "(arg0: { \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }, arg1: number, arg2: number) => void"
+              },
+              {
+                "name": "scrollMotion",
+                "type": "() => { \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }"
+              }
+            ],
+            "id": "scroll-motion.ts"
+          },
+          {
+            "exports": [
+              {
+                "name": "TimePicker",
+                "type": "(arg0: { \"disabled\"?: () => boolean; \"placeholder\"?: () => string; \"minuteLabel\": () => string; \"hourLabel\": () => string; \"clearLabel\"?: () => string; \"doneLabel\"?: () => string; \"nowLabel\"?: () => string; \"now\": () => number; \"state\": () => { \"grab\": number; \"bar\": boolean; \"dragged\": boolean; \"pressed\": boolean; \"pressRow\": number; \"pressColumn\": number; \"pressOffset\": number; \"pressY\": number; \"anchor\": number; \"scroll\": Array<{ \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }>; \"column\": number; \"open\": boolean; }; \"onChange\": (arg0: number) => void; \"value\": () => number; \"label\": () => string; \"id\": string; }) => import(\"ziran\").Element"
+              }
+            ],
+            "id": "time-picker.tsx"
+          }
+        ],
+        "services": [],
+        "view": -1
+      },
+      "file": "time-picker.zx",
+      "interface": "time-picker.zx.d.ts",
+      "interface_sha256": "5eeb61dd07ab6095c726f457bc2e9d1576608372a2f850054357a50bd93cf047",
+      "kind": "library",
+      "sha256": "f8acf7cae40d87f42f7ebaa712acab4b4d281453663fdd5b31e6bb4c70d63d83",
+      "source": "time-picker.tsx"
+    },
+    "time-picker-state": {
+      "api": {
+        "entry": -1,
+        "functions": 12,
+        "modules": [
+          {
+            "exports": [
+              {
+                "name": "scrollFrame",
+                "type": "(arg0: { \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }, arg1: number, arg2: number) => boolean"
+              },
+              {
+                "name": "scrollRelease",
+                "type": "(arg0: { \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }) => void"
+              },
+              {
+                "name": "scrollDrag",
+                "type": "(arg0: { \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }, arg1: number, arg2: number) => void"
+              },
+              {
+                "name": "scrollBegin",
+                "type": "(arg0: { \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }, arg1: number) => void"
+              },
+              {
+                "name": "scrollGlide",
+                "type": "(arg0: { \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }, arg1: number, arg2: number) => void"
+              },
+              {
+                "name": "scrollTo",
+                "type": "(arg0: { \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }, arg1: number, arg2: number) => void"
+              },
+              {
+                "name": "scrollMotion",
+                "type": "() => { \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }"
+              }
+            ],
+            "id": "scroll-motion.ts"
+          },
+          {
+            "exports": [
+              {
+                "name": "timePickerState",
+                "type": "() => { \"grab\": number; \"bar\": boolean; \"dragged\": boolean; \"pressed\": boolean; \"pressRow\": number; \"pressColumn\": number; \"pressOffset\": number; \"pressY\": number; \"anchor\": number; \"scroll\": Array<{ \"sampledOffset\": number; \"sampledAt\": number; \"phase\": \"idle\" | \"glide\" | \"drag\" | \"release\" | \"fling\"; \"velocity\": number; \"target\": number; \"offset\": number; }>; \"column\": number; \"open\": boolean; }"
+              }
+            ],
+            "id": "time-picker-state.ts"
+          }
+        ],
+        "services": [],
+        "view": -1
+      },
+      "file": "time-picker-state.zx",
+      "interface": "time-picker-state.zx.d.ts",
+      "interface_sha256": "9b1e00a9796dc53d70c011052a8e392aeca452e080b2fe483d11903067ccb07a",
+      "kind": "library",
+      "sha256": "b711237eac17440843dda8f1db806c13829cee38a599fc3a530e8bd19b1fa9d2",
+      "source": "time-picker-state.ts"
+    },
+    "tooltip": {
+      "api": {
+        "entry": -1,
+        "functions": 12,
+        "modules": [
+          {
+            "exports": [
+              {
+                "name": "Tooltip",
+                "type": "(arg0: { \"onClose\": () => void; \"point\": () => { \"y\": number; \"x\": number; }; \"text\": () => string; \"open\": () => boolean; \"within\": string; \"anchor\": string; \"id\": string; }) => import(\"ziran\").Element"
+              }
+            ],
+            "id": "tooltip.tsx"
+          }
+        ],
+        "services": [],
+        "view": -1
+      },
+      "file": "tooltip.zx",
+      "interface": "tooltip.zx.d.ts",
+      "interface_sha256": "2dec7861980ad5ebfafcb96c63bd7fe98b353f0ecec9424460c301c082e4f8f1",
+      "kind": "library",
+      "sha256": "304f292f81beed44a8a3a4f5b4970824925a2c4a66eebc68f227cf6d7bab51b4",
+      "source": "tooltip.tsx"
+    },
+    "virtual-list": {
+      "api": {
+        "entry": -1,
+        "functions": 20,
+        "modules": [
+          {
+            "exports": [
+              {
+                "name": "VirtualList",
+                "type": "(arg0: { \"render\": (arg0: number) => import(\"ziran\").Element; \"rowHeight\": number; \"count\": () => number; \"id\": string; }) => import(\"ziran\").Element"
+              },
+              {
+                "name": "rowWindow",
+                "type": "(arg0: number, arg1: number, arg2: number, arg3: number, arg4?: number | void) => { \"after\": number; \"before\": number; \"end\": number; \"first\": number; }"
+              }
+            ],
+            "id": "virtual-list.tsx"
+          }
+        ],
+        "services": [],
+        "view": -1
+      },
+      "file": "virtual-list.zx",
+      "interface": "virtual-list.zx.d.ts",
+      "interface_sha256": "a8f674edeb52b797c7218d45b4d58946ac152f230270194244225ee9ed086d45",
+      "kind": "library",
+      "sha256": "1caf342ad1d47dd2bee160f9db38cb0e82f07b8ba5861b8a37df82ac66d26f8a",
+      "source": "virtual-list.tsx"
+    }
+  },
+  "format": 1,
+  "name": "ziran/ui",
+  "toolchain": {
+    "commit": "729d38c37d32d2508a46aa01551d04629ce0c31f",
+    "compiler_sha256": "9e5a987985393a644c3b7581817c11b4aa3708e283c6c0fe6d95170ae169230a",
+    "repository": "ziran/tao",
+    "ziran_sha256": "840363c61122ea2f83415205eb6d8d645bb4adc4c9b4e738528b6a0136156308"
+  }
+}
