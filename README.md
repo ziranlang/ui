@@ -110,6 +110,15 @@ and adds no document scroll extent. Existing bounds settling measures the candid
 there are no frame callbacks, polling, new ZX instructions or host services.
 The pure size selection policy lives in `text/fit`.
 
+`measureTextWidth(id,text)` in `ui/text-width` measures a single-line label with
+the current host font. Construct it once, render its `measurements` element in
+the displayed label's typography context, and read `width()` after layout settles.
+The unshrinking label is clipped inside a zero-height container, excluded from
+accessibility and pointer input, and contributes no page scroll extent. It adds
+no frame callback or host service. Width follows changes to text, fonts and
+inherited typography; before the first measurement it is zero. Use it to size
+columns or controls without estimating glyph widths or reducing the user's font.
+
 Author CSS can set a dialog's `::backdrop` background to a solid color or
 `transparent` in the native host. The browser uses its CSS top layer. Native
 backdrop selectors participate in specificity, variables and media rules, with

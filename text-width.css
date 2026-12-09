@@ -1,0 +1,10 @@
+.ziran-text-width-measurements {
+  display: flex;
+  max-height: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+.ziran-text-width-measurements span {
+  display: block;
+  flex-shrink: 0;
+}
