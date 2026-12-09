@@ -17,17 +17,31 @@ const clock=animationClock();
 <div onFrame={clock.frame}>{clock.elapsed()}</div>;
 ```
 
-`VirtualList` keeps a fixed-height document while rendering the visible rows and
-two extra rows on each side. `count` is a binding; `render` receives the original
-row index. Keep every row's actual content within `rowHeight`.
+`VirtualList` preserves the complete document height while rendering the visible
+rows and two extra rows on each side. `count` is a binding; `render` receives the
+original row index. `rowHeight` accepts either a fixed height or a binding that
+returns an array with one height per row. Batch measurements in that binding so
+the list does not repeat shared work for every record. Keep the content within
+its height, including margins.
 
 ```tsx
-<VirtualList id="entries" count={()=>entries.value.length} rowHeight={54}
-  render={index=><Entry value={()=>entries.value[index]}/>}/>
+<VirtualList
+  id="entries"
+  count={() => entries.value.length}
+  rowHeight={54}
+  rowKey={(index) => entries.value[index].id}
+  render={(index) => <Entry value={() => entries.value[index]} />}
+/>
 ```
 
-Use a unique ID and a nonnegative integer count, with a positive integer row
-height. The component measures its position through `bounds(id)` and updates
+Use a unique ID and a nonnegative integer count, with positive row heights.
+Supply `rowKey` when records can move so their elements keep their identity.
+The optional `retain` binding returns row indices to keep rendered outside the
+viewport, at their original document positions. Use it to preserve a focused
+control, expanded content or an active pointer capture. Before focusing a row
+outside the visible window, retain its index and then request host focus.
+
+The component measures its position through `bounds(id)` and updates
 when the document scrolls or the viewport resizes. It shares the host document's
 scrolling rather than creating an independent scroll area. `rowWindow` is the
 pure range calculation for other fixed-height views.
