@@ -14,18 +14,18 @@
     "file": "bundle.tar",
     "sha256": "3ad70a96ba49ce7cd870caee84a359e360f78c3588f5fdbed3a204d93bba4279"
   },
-  "commit": "c486be1ba61c6d788160478b5bd94671f8af4b8a",
+  "commit": "4beba1e7da74e5dd42c3df561578ee2a38cc0869",
   "dependencies": {
     "ziran/scroll": {
-      "commit": "48dafa752179d24c43597b7194763e57122a0fd0",
+      "commit": "b37f9cd57473f181d701d7461d19ac453cc88aed",
       "source": "sibling:scroll"
     },
     "ziran/text": {
-      "commit": "b1f8fbe9aff8fa70c0df565beadf3834c3efc59d",
+      "commit": "699ee8292af78b2b8082451f0dcec05cf83e5349",
       "source": "sibling:text"
     },
     "ziran/time": {
-      "commit": "04152de9026217aaef98de3fd06d6932292a9d15",
+      "commit": "7cd3f8b2353b68d20532d1d5fcdd90a1d8f5951f",
       "source": "sibling:time"
     }
   },
@@ -107,7 +107,7 @@
             "exports": [
               {
                 "name": "dragGesture",
-                "type": "(arg0: { \"edge\"?: () => { \"bottom\": number; \"top\": number; }; \"drop\": (arg0: string, arg1: { \"y\": number; \"x\": number; }) => void; \"move\": (arg0: string, arg1: { \"y\": number; \"x\": number; }) => void; \"tap\": (arg0: string) => void; }) => { \"frame\": (arg0: number) => boolean; \"click\": (arg0: string, arg1: { \"altKey\": boolean; \"ctrlKey\": boolean; \"shiftKey\": boolean; \"detail\": number; \"button\": number; \"clientY\": number; \"clientX\": number; }) => void; \"cancel\": () => void; \"release\": (arg0: { \"pointerType\": string; \"altKey\": boolean; \"ctrlKey\": boolean; \"shiftKey\": boolean; \"detail\": number; \"button\": number; \"clientY\": number; \"clientX\": number; }) => void; \"move\": (arg0: { \"pointerType\": string; \"altKey\": boolean; \"ctrlKey\": boolean; \"shiftKey\": boolean; \"detail\": number; \"button\": number; \"clientY\": number; \"clientX\": number; }) => false | void; \"start\": (arg0: string, arg1: { \"pointerType\": string; \"altKey\": boolean; \"ctrlKey\": boolean; \"shiftKey\": boolean; \"detail\": number; \"button\": number; \"clientY\": number; \"clientX\": number; }) => void; \"point\": { \"value\": { \"y\": number; \"x\": number; }; }; \"moving\": { \"value\": boolean; }; \"active\": { \"value\": string; }; }"
+                "type": "(arg0: { \"edge\"?: () => { \"bottom\": number; \"top\": number; }; \"drop\": (arg0: string, arg1: { \"y\": number; \"x\": number; }) => void; \"move\": (arg0: string, arg1: { \"y\": number; \"x\": number; }) => void; \"tap\": (arg0: string) => void; }) => { \"frame\": (arg0: number) => boolean; \"click\": (arg0: string, arg1: { \"altKey\": boolean; \"ctrlKey\": boolean; \"shiftKey\": boolean; \"detail\": number; \"button\": number; \"clientY\": number; \"clientX\": number; }) => void; \"cancel\": () => void; \"release\": (arg0: { \"pointerType\": string; \"altKey\": boolean; \"ctrlKey\": boolean; \"shiftKey\": boolean; \"detail\": number; \"button\": number; \"clientY\": number; \"clientX\": number; }) => void; \"move\": (arg0: { \"pointerType\": string; \"altKey\": boolean; \"ctrlKey\": boolean; \"shiftKey\": boolean; \"detail\": number; \"button\": number; \"clientY\": number; \"clientX\": number; }) => false | undefined; \"start\": (arg0: string, arg1: { \"pointerType\": string; \"altKey\": boolean; \"ctrlKey\": boolean; \"shiftKey\": boolean; \"detail\": number; \"button\": number; \"clientY\": number; \"clientX\": number; }) => void; \"point\": { \"value\": { \"y\": number; \"x\": number; }; }; \"moving\": { \"value\": boolean; }; \"active\": { \"value\": string; }; }"
               }
             ],
             "id": "drag.ts"
@@ -120,9 +120,9 @@
       },
       "file": "drag.zx",
       "interface": "drag.zx.d.ts",
-      "interface_sha256": "d404e5ecd8cd407d7a7bfe30e86af1a4f9b05270ae6923d6c8342e391cd6ce8e",
+      "interface_sha256": "6b9b82c50737d2961e1388088a7b44fcc9e4b4fdc5bde48a6242b083d879bc27",
       "kind": "library",
-      "sha256": "fcd40aeee147883c55bf99a3a676c044ff2e6689381bfe5a18c5655e8ccb8a1e",
+      "sha256": "e516261d4b7512f0a933c20b69340d22b148fa665451ba62ce04afba72bee43c",
       "source": "drag.ts"
     },
     "grid": {
@@ -267,7 +267,7 @@
             "exports": [
               {
                 "name": "fitText",
-                "type": "(arg0: string, arg1: () => string, arg2: () => number, arg3: () => number, arg4: number, arg5: number, arg6?: ((arg0: number) => string) | void) => { \"style\": () => string; \"layout\": () => { \"naturalHeight\": number; \"height\": number; \"size\": number; }; \"measurements\": import(\"ziran\").Element; }"
+                "type": "(arg0: string, arg1: () => string, arg2: () => number, arg3: () => number, arg4: number, arg5: number, arg6?: ((arg0: number) => string) | undefined) => { \"style\": () => string; \"layout\": () => { \"naturalHeight\": number; \"height\": number; \"size\": number; }; \"measurements\": import(\"ziran\").Element; }"
               }
             ],
             "id": "text-fit.tsx"
@@ -278,9 +278,9 @@
       },
       "file": "text-fit.zx",
       "interface": "text-fit.zx.d.ts",
-      "interface_sha256": "4d9da13f580a736f2d7b65765d267bdff600e2c030224da77caca38430f95f6a",
+      "interface_sha256": "00c85b2055e1edd1926888ea68ebff1ee4c801d2db1c308828c51ae07353df5a",
       "kind": "library",
-      "sha256": "55d9eff3d9240172edb961404a1a15eeb19846c1b84188692817247fdb6d0c86",
+      "sha256": "c1e676d3073f41485e68a42a052203369c5f4eceaf1b58d4f8a4be836e0764be",
       "source": "text-fit.tsx"
     },
     "text-width": {
@@ -558,7 +558,7 @@
               },
               {
                 "name": "rowWindow",
-                "type": "(arg0: number, arg1: number, arg2: number, arg3: number, arg4?: number | void) => { \"after\": number; \"before\": number; \"end\": number; \"first\": number; }"
+                "type": "(arg0: number, arg1: number, arg2: number, arg3: number, arg4?: number | undefined) => { \"after\": number; \"before\": number; \"end\": number; \"first\": number; }"
               }
             ],
             "id": "virtual-list.tsx"
@@ -569,17 +569,17 @@
       },
       "file": "virtual-list.zx",
       "interface": "virtual-list.zx.d.ts",
-      "interface_sha256": "12c19429420a4c68e937c0dc726d73be82d64cf86057047da2db7cd23a536de4",
+      "interface_sha256": "e80c763450b87304c92546727f7f8afecf1eb56643f4b97e45875183077eef86",
       "kind": "library",
-      "sha256": "706baeea770ac291137349888586a39fc7eea0e10099c9dbb9b4b8d80bf2666b",
+      "sha256": "1aa62a82cd45cc8257f1e2aab348a32dcfa3bda56d7745015687d1cb360af423",
       "source": "virtual-list.tsx"
     }
   },
   "format": 1,
   "name": "ziran/ui",
   "toolchain": {
-    "commit": "39b6b8b54309910287eb9a9ae21ae36cfbe7ecb0",
-    "compiler_sha256": "8807df313b44eb0c10745836a459ab4c3150498c7eb6cc76f0befff30ca21866",
+    "commit": "62c1729ab6dea8c62a016c5e832598587e6605b0",
+    "compiler_sha256": "c76d86d2ce6106757d34e4fcce530e9e6c609cd65d0e76f847e9b61453833516",
     "repository": "ziran/tao",
     "ziran_sha256": "840363c61122ea2f83415205eb6d8d645bb4adc4c9b4e738528b6a0136156308"
   }
