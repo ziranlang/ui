@@ -11,11 +11,15 @@ export function fitText(
   width: () => number,
   maximum: () => number,
   largest: number,
-  smallest: number
+  smallest: number,
+  fontSize?: (size: number) => string
 ) {
   const sizes: number[] = [];
   for (let size = largest; size >= smallest; size--) {
     sizes.push(size);
+  }
+  function fontStyle(size: number): string {
+    return `font-size:${fontSize ? fontSize(size) : size + "px"}`;
   }
   const measurements = (
     <div className="ziran-text-measurements" aria-hidden={true}>
@@ -23,7 +27,7 @@ export function fitText(
         <p
           id={`${id}-measure-${size}`}
           className="ziran-fitted-text"
-          style={`width:${width()}px;font-size:${size}px`}
+          style={`width:${width()}px;${fontStyle(size)}`}
         >
           {text()}
         </p>
@@ -38,5 +42,8 @@ export function fitText(
     }
     return chooseTextFit(sizes, heights, maximum());
   }
-  return { measurements, layout };
+  function style(): string {
+    return fontStyle(layout().size);
+  }
+  return { measurements, layout, style };
 }

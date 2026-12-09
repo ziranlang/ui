@@ -95,13 +95,17 @@ a rounded spotlight hole, fitted text, keyboard controls and responsive placemen
 Host apps supply translated steps, anchors, eligibility and completion writes.
 Generic text-fitting and scroll helpers remain in the SDK UI modules.
 
-`fitText(id,text,width,maximum,largest,smallest)` in `ui/text-fit` returns a
-`measurements` element and a `layout()` binding with `size`, `height` and
-`naturalHeight`. Construct it once in the caller, render its measurement element
+`fitText(id,text,width,maximum,largest,smallest,fontSize?)` in `ui/text-fit` returns a
+`measurements` element, a `style()` binding and a `layout()` binding with `size`,
+`height` and `naturalHeight`. Construct it once in the caller, render its measurement element
 in the same typography context as the displayed text, and use its selected size
 and bounded height. Sizes must be positive integers with `largest>=smallest`.
-Candidate paragraphs inherit the caller's font and line spacing. Their zero-height
-container clips their pixels, excludes them from accessibility and pointer input,
+Candidate paragraphs inherit the caller's font and line spacing. The optional
+`fontSize(size)` formats each nominal size as a CSS value, for example
+`size => \`var(--mui-font-${size})\`` for system-scaled Material typography.
+Render `style={fitted.style()}` on the displayed paragraph so measurement and
+display use the same font size. Without a formatter, sizes use pixels.
+The zero-height container clips their pixels, excludes them from accessibility and pointer input,
 and adds no document scroll extent. Existing bounds settling measures the candidates;
 there are no frame callbacks, polling, new ZX instructions or host services.
 The pure size selection policy lives in `text/fit`.
