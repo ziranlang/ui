@@ -13,7 +13,7 @@
     "file": "bundle.tar",
     "sha256": "1453c9d63d634df86fb803e1b228314135254ecbdf3993b750fcf823604e1ce0"
   },
-  "commit": "e4a96d3b99a2209c91522e6ad52db4fb839ad6f3",
+  "commit": "2589c993c916eeaa4c72549686b0dee194f7fe22",
   "dependencies": {
     "ziran/scroll": {
       "commit": "d52db691ef2fcd4698c70b902bc3ebaa8b39f78a",
@@ -522,13 +522,13 @@
     "virtual-list": {
       "api": {
         "entry": -1,
-        "functions": 20,
+        "functions": 21,
         "modules": [
           {
             "exports": [
               {
                 "name": "VirtualList",
-                "type": "(arg0: { \"render\": (arg0: number) => import(\"ziran\").Element; \"rowHeight\": number; \"count\": () => number; \"id\": string; }) => import(\"ziran\").Element"
+                "type": "(arg0: { \"render\": (arg0: number) => import(\"ziran\").Element; \"retain\"?: () => Array<number>; \"rowKey\"?: (arg0: number) => string; \"rowHeight\": number | () => Array<number>; \"count\": () => number; \"id\": string; }) => import(\"ziran\").Element"
               },
               {
                 "name": "rowWindow",
@@ -543,17 +543,17 @@
       },
       "file": "virtual-list.zx",
       "interface": "virtual-list.zx.d.ts",
-      "interface_sha256": "a8f674edeb52b797c7218d45b4d58946ac152f230270194244225ee9ed086d45",
+      "interface_sha256": "30f87a3975b584b072606c5f317d8e30ef9ab510fb231fe1f715be1071ae8560",
       "kind": "library",
-      "sha256": "1caf342ad1d47dd2bee160f9db38cb0e82f07b8ba5861b8a37df82ac66d26f8a",
+      "sha256": "9ac1cda8c92cc831f7be3612847eb1115f4d0f324fe19309a89f4c303843dc87",
       "source": "virtual-list.tsx"
     }
   },
   "format": 1,
   "name": "ziran/ui",
   "toolchain": {
-    "commit": "228c0359e4b04470554fd22543ed10c06c416f51",
-    "compiler_sha256": "92c603e3f1365203606878d9afd2947346f487a46ee66cd834b4427530241799",
+    "commit": "1a059284ec251edfa8d3bcfc162030fd0c67c3d0",
+    "compiler_sha256": "4f0f125970f2e1a364e2ab611c3a9ca18dc7bed4359a3b8c8d39aa0eb25c7edb",
     "repository": "ziran/tao",
     "ziran_sha256": "840363c61122ea2f83415205eb6d8d645bb4adc4c9b4e738528b6a0136156308"
   }
