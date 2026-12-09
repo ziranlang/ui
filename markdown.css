@@ -1,0 +1,48 @@
+.ziran-markdown-line {
+  margin: 0;
+  min-height: 1rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ziran-markdown-heading,
+.ziran-markdown-strong,
+.ziran-markdown-strong-emphasis {
+  font-weight: 700;
+}
+
+.ziran-markdown-emphasis,
+.ziran-markdown-strong-emphasis {
+  font-style: italic;
+}
+
+.ziran-markdown-code,
+.ziran-markdown-code-block {
+  font-family: monospace;
+}
+
+.ziran-markdown-link {
+  color: var(--ziran-markdown-link, #5373c8);
+}
+
+.ziran-markdown-strike {
+  text-decoration: line-through;
+}
+
+.ziran-markdown-list,
+.ziran-markdown-quote {
+  margin: 0;
+  padding-left: 8px;
+}
+
+.ziran-markdown-list {
+  list-style: none;
+}
+
+.ziran-markdown-marker {
+  color: var(--ziran-markdown-muted, #767676);
+}
+
+.ziran-markdown-rule {
+  margin: 0.5rem 0;
+}

@@ -19,6 +19,10 @@
       "source": "grid.ts",
       "kind": "library"
     },
+    "markdown": {
+      "source": "markdown.tsx",
+      "kind": "library"
+    },
     "popover": {
       "source": "popover.tsx",
       "kind": "library"
@@ -55,6 +59,7 @@
   },
   "assets": [
     "dialog.css",
+    "markdown.css",
     "popover.css",
     "text-fit.css",
     "time-picker.css",
