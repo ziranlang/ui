@@ -35,6 +35,10 @@
       "source": "text-fit.tsx",
       "kind": "library"
     },
+    "text-width": {
+      "source": "text-width.tsx",
+      "kind": "library"
+    },
     "time-picker-state": {
       "source": "time-picker-state.ts",
       "kind": "library"
@@ -62,6 +66,7 @@
     "markdown.css",
     "popover.css",
     "text-fit.css",
+    "text-width.css",
     "time-picker.css",
     "tooltip.css"
   ]
