@@ -2,6 +2,7 @@
   "assets": {
     "files": {
       "dialog.css": "13f07e06bbd31bb329f2acb46bf3603c31883b7b93a3ce9d928abfc583a46092",
+      "markdown.css": "31ae3a9eeecc57759aeef437f3c6a6f8d3091c4f54e618608d9056053dcabfdc",
       "popover.css": "2fe1f79616e37db42157a88ce6af0acba35417f5c7e30e37a4da2080645d6a0d",
       "text-fit.css": "3ac91d8eae995c3b6588ab84ba5bf37a4449120c3621a1e12d7b613e518a6f08",
       "time-picker.css": "2adbadc4e36e181eb90679c9221f8e17074ab679a6df6b5f7acfadc3e2e54a7a",
@@ -10,16 +11,16 @@
   },
   "bundle": {
     "file": "bundle.tar",
-    "sha256": "c9eb1a80945d934e1865d15aad4c10a2317e1cd457a2c15890d8f22523d89827"
+    "sha256": "1453c9d63d634df86fb803e1b228314135254ecbdf3993b750fcf823604e1ce0"
   },
-  "commit": "e6a22063eebe390f4a311c13da2cd0bc8d137d90",
+  "commit": "56d78a3d074970c40ed9240796755148b2e33b0a",
   "dependencies": {
     "ziran/scroll": {
       "commit": "d3c12feb007fa3b1bab40c33e7649994ded8a5bd",
       "source": "sibling:scroll"
     },
     "ziran/text": {
-      "commit": "4d814fcd8f345ebd25f79f3fe3cd68f0f2e39326",
+      "commit": "bc65d4ef4ee2de387714e399156c65e0d30dc2f2",
       "source": "sibling:text"
     },
     "ziran/time": {
@@ -147,6 +148,31 @@
       "kind": "library",
       "sha256": "93774d41ed27ac155eb5a2618fd6a20e284a384c9707967532ca32fc90a3ade1",
       "source": "grid.ts"
+    },
+    "markdown": {
+      "api": {
+        "entry": -1,
+        "functions": 34,
+        "modules": [
+          {
+            "exports": [
+              {
+                "name": "MarkdownLineView",
+                "type": "(arg0: { \"literal\"?: boolean; \"line\": { \"spans\": Array<{ \"image\"?: boolean; \"style\": \"plain\" | \"strong\" | \"emphasis\" | \"code\" | \"link\" | \"strike\" | \"strong-emphasis\"; \"text\": string; }>; \"marker\": string; \"level\": number; \"kind\": \"paragraph\" | \"heading\" | \"quote\" | \"bullet\" | \"ordered\" | \"code\" | \"rule\" | \"blank\"; \"text\": string; }; }) => import(\"ziran\").Element"
+              }
+            ],
+            "id": "markdown.tsx"
+          }
+        ],
+        "services": [],
+        "view": -1
+      },
+      "file": "markdown.zx",
+      "interface": "markdown.zx.d.ts",
+      "interface_sha256": "f908109b920cbc3f80ba79ca162ac7d9bda5ba56d6d4d12dad460d53630bc3fa",
+      "kind": "library",
+      "sha256": "8021b0a0aacd69c2f77c8277c1e6cdef6b0f58c92c9be843507673c0435642bf",
+      "source": "markdown.tsx"
     },
     "popover": {
       "api": {
@@ -526,8 +552,8 @@
   "format": 1,
   "name": "ziran/ui",
   "toolchain": {
-    "commit": "84dfa07edd0fd07c461069fb7913b4c819b56ba3",
-    "compiler_sha256": "740ad8879d791c1fe3b5118e6ac6a54a1328abc4ebd38cbdac9b3e63f0bd1cb4",
+    "commit": "e4f79c1ef900ac684b3baa9dad49ca37b35ac10c",
+    "compiler_sha256": "c400675d840f2646160441f8e55352a67bd819bd95c1b5fe487fdd51e5b62a72",
     "repository": "ziran/tao",
     "ziran_sha256": "840363c61122ea2f83415205eb6d8d645bb4adc4c9b4e738528b6a0136156308"
   }
