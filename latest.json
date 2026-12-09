@@ -13,10 +13,10 @@
     "file": "bundle.tar",
     "sha256": "1453c9d63d634df86fb803e1b228314135254ecbdf3993b750fcf823604e1ce0"
   },
-  "commit": "56d78a3d074970c40ed9240796755148b2e33b0a",
+  "commit": "727802890f0bd0bedbc2829d7620da41041d867f",
   "dependencies": {
     "ziran/scroll": {
-      "commit": "d3c12feb007fa3b1bab40c33e7649994ded8a5bd",
+      "commit": "9952cd33548a6cc1b520efbc5c97fb998048d042",
       "source": "sibling:scroll"
     },
     "ziran/text": {
@@ -251,7 +251,7 @@
     "text-fit": {
       "api": {
         "entry": -1,
-        "functions": 11,
+        "functions": 13,
         "modules": [
           {
             "exports": [
@@ -266,7 +266,7 @@
             "exports": [
               {
                 "name": "fitText",
-                "type": "(arg0: string, arg1: () => string, arg2: () => number, arg3: () => number, arg4: number, arg5: number) => { \"layout\": () => { \"naturalHeight\": number; \"height\": number; \"size\": number; }; \"measurements\": import(\"ziran\").Element; }"
+                "type": "(arg0: string, arg1: () => string, arg2: () => number, arg3: () => number, arg4: number, arg5: number, arg6?: (arg0: number) => string | void) => { \"style\": () => string; \"layout\": () => { \"naturalHeight\": number; \"height\": number; \"size\": number; }; \"measurements\": import(\"ziran\").Element; }"
               }
             ],
             "id": "text-fit.tsx"
@@ -277,9 +277,9 @@
       },
       "file": "text-fit.zx",
       "interface": "text-fit.zx.d.ts",
-      "interface_sha256": "918e7dbf66b1eb5f5fa744da94f5bc48bf93f026965dd99e0efece90bc984398",
+      "interface_sha256": "4b80e237acccb5f96f07d531b1f4d151ce6416c83892b45ecde4c0eb90d05323",
       "kind": "library",
-      "sha256": "8d20e339223cfed2e231444111680eda3b876e6a75b367dd48da9a0de8828a8b",
+      "sha256": "9d5a4b0a36ed6bd4ba9981ff2d8f750a9b755b174d405ba8df0e5b595660af6c",
       "source": "text-fit.tsx"
     },
     "time-picker": {
@@ -552,8 +552,8 @@
   "format": 1,
   "name": "ziran/ui",
   "toolchain": {
-    "commit": "e4f79c1ef900ac684b3baa9dad49ca37b35ac10c",
-    "compiler_sha256": "c400675d840f2646160441f8e55352a67bd819bd95c1b5fe487fdd51e5b62a72",
+    "commit": "f8fec3a473e1a28fd75a97db0fb7801416b8885e",
+    "compiler_sha256": "52ae45408b2c76d76cae796829e852a606cd6381c60ad86050166521f27675f0",
     "repository": "ziran/tao",
     "ziran_sha256": "840363c61122ea2f83415205eb6d8d645bb4adc4c9b4e738528b6a0136156308"
   }
