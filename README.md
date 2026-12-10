@@ -1,7 +1,17 @@
 # UI components
 
-These ordinary TSX modules use the optional `ziran/ui` host. Headless programs
-do not import or link a UI host.
+These components and interaction policies are implemented in C99. Their TS/TSX
+entries preserve the typed frontend API and bind the same natives used by Lua
+and native applications. Components build ordinary elements with
+`zx_ui_element`; their styles remain CSS resources. One `native.json` selects
+the implementation for Linux, Android and browser WebAssembly.
+
+The optional `ziran` UI host supplies layout measurements, focus, top layers,
+input and frame scheduling. Pure policies (`gridRows`, `rowWindow`,
+`scroll-motion`, `time-picker-state` and the animation clock) do not query or
+initialize that host. Text-fitting policy stays in `text/fit`; clock and picker
+policy stay in `time`; document scrolling uses `scroll`. Thin entries connect
+those dependencies to the C components without copying their logic.
 
 `animationClock` in `ui/animation` returns an elapsed-millisecond binding and a
 `frame` handler for an element's `onFrame`. Time starts at its first callback.

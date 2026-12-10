@@ -1,0 +1,12 @@
+{
+  "register": "zx_ui_components_register",
+  "sources": [
+    "native.c",
+    "motion.c",
+    "surfaces.c",
+    "content.c",
+    "measure.c",
+    "drag.c",
+    "time-picker.c"
+  ]
+}

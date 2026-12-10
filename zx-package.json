@@ -69,5 +69,11 @@
     "text-width.css",
     "time-picker.css",
     "tooltip.css"
-  ]
+  ],
+  "hosts": {
+    "native": "native.json",
+    "include": [
+      "native.h"
+    ]
+  }
 }
