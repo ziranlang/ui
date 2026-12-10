@@ -67,8 +67,7 @@ static int span_mark(ZxValue kind) {
                                          : 0;
 }
 
-static ZxValue parse(UiScope *s, ZxValue source, int single) {
-  ZxValue fn = u_keep(s, zx_native(s->runtime, u_text(s, "text.markdownLines")));
+static ZxValue parse(UiScope *s, ZxValue source, int single, ZxValue fn) {
   ZxValue lines = u_call(
               s, fn, single ? (ZxValue[]){join(s, u_text(s, "x "), source)} : &source,
               1),
@@ -578,7 +577,8 @@ static UI_NATIVE(event) {
       }
       u_set(s, context, index ? "redo" : "history", remaining);
       u_set(s, context, "blocks",
-            parse(s, prior, zx_truth(u_get(s, props, "singleLine"))));
+            parse(s, prior, zx_truth(u_get(s, props, "singleLine")),
+                  u_get(s, context, "parser")));
       emit(s, context);
       focus_block(s, context, 0, 0);
     }
@@ -679,7 +679,9 @@ static ZxValue render(UiScope *s, ZxValue c) {
   ZxValue props = u_get(s, c, "props"), external = u_read(s, props, "value");
   if (!equal(external, u_get(s, c, "source"))) {
     u_set(s, c, "source", external);
-    u_set(s, c, "blocks", parse(s, external, zx_truth(u_get(s, props, "singleLine"))));
+    u_set(s, c, "blocks",
+          parse(s, external, zx_truth(u_get(s, props, "singleLine")),
+                u_get(s, c, "parser")));
     u_number(s, c, "active", 0);
     u_number(s, c, "anchor", 0);
     u_number(s, c, "caret", 0);
@@ -801,6 +803,7 @@ static UI_NATIVE(rich_editor) {
     c = editor_state(s);
   }
   u_set(s, c, "props", args[0]);
+  u_set(s, c, "parser", args[1]);
   UI_RETURN(u_bind(s, event, c, RE_RENDER, 0));
 }
 

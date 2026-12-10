@@ -1,5 +1,7 @@
 import { native } from "ziran";
 import type { Element } from "ziran";
+import { markdownLines } from "../text/markdown";
+import type { MarkdownLine } from "../text/markdown";
 import "./rich-editor.css";
 
 export interface RichEditorState {
@@ -22,4 +24,11 @@ export interface RichEditorProps {
 
 /** A controlled Markdown document edited as styled text and checkable blocks.
  * Unedited blocks retain their source bytes. Selection uses UTF-16 offsets. */
-export const RichEditor: (props: RichEditorProps) => Element = native("ui.RichEditor");
+const create: (
+  props: RichEditorProps,
+  parse: (source: string) => MarkdownLine[]
+) => Element = native("ui.RichEditor");
+
+export function RichEditor(props: RichEditorProps): Element {
+  return create(props, markdownLines);
+}
