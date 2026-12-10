@@ -122,17 +122,74 @@ static ZxValue spacer(UiScope *s, double height) {
   return node;
 }
 
+typedef struct {
+  ZxValue item, snapshot, previous, current;
+} RowMemo;
+
+static ZxValue render_content(UiScope *s, ZxValue render, ZxValue key, ZxValue index,
+                              const RowMemo *memo, ZxValue *token) {
+  if (memo->item.type != ZX_FUNCTION || key.type != ZX_STRING) {
+    return u_call(s, render, &index, 1);
+  }
+  ZxValue entry = zx_get(s->runtime, memo->previous, key), item;
+  if (memo->snapshot.type == ZX_FUNCTION) {
+    ZxValue prior = entry.type == ZX_ARRAY && entry.heap->length == 4
+                        ? entry.heap->items[1]
+                        : zx_void();
+    const ZxValue args[] = {index, prior};
+    item = u_call(s, memo->snapshot, args, sizeof args / sizeof *args);
+  } else {
+    item = u_call(s, memo->item, &index, 1);
+  }
+  if (item.type != ZX_OBJECT) {
+    return u_call(s, render, &index, 1);
+  }
+  ZxValue content;
+  if (entry.type == ZX_ARRAY && entry.heap->length == 4 &&
+      entry.heap->items[0].type == ZX_NUMBER &&
+      entry.heap->items[0].number == index.number &&
+      entry.heap->items[1].type == ZX_OBJECT &&
+      entry.heap->items[1].heap == item.heap &&
+      entry.heap->items[2].type == ZX_FUNCTION &&
+      entry.heap->items[2].heap == render.heap) {
+    content = entry.heap->items[3];
+  } else {
+    content = u_call(s, render, &index, 1);
+    const ZxValue fields[] = {index, item, render, content};
+    entry = zx_array(s->runtime, fields, sizeof fields / sizeof *fields);
+  }
+  zx_set(s->runtime, memo->current, key, entry);
+  if (memo->snapshot.type == ZX_FUNCTION) {
+    *token = entry;
+  }
+  return content;
+}
+
 static void render_row(UiScope *s, ZxValue props, ZxValue rows, size_t index,
-                       double offset, double height, double *previous_end) {
+                       double offset, double height, double *previous_end,
+                       const RowMemo *memo) {
   ZxValue children = u_array(s), arg = zx_number((double)index);
   u_push(s, children, spacer(s, offset - *previous_end));
-  ZxValue content = u_call(s, u_get(s, props, "render"), &arg, 1);
+  ZxValue render = u_get(s, props, "render"), key, content, token = zx_void();
+  if (memo->item.type == ZX_FUNCTION) {
+    ZxValue key_fn = u_get(s, props, "rowKey");
+    key =
+        zx_truth(key_fn) ? u_call(s, key_fn, &arg, 1) : u_pixels(s, "row-", index, "");
+    content = render_content(s, render, key, arg, memo, &token);
+  } else {
+    content = u_call(s, render, &arg, 1);
+    ZxValue key_fn = u_get(s, props, "rowKey");
+    key =
+        zx_truth(key_fn) ? u_call(s, key_fn, &arg, 1) : u_pixels(s, "row-", index, "");
+  }
   ZxValue body = u_node(s, "div", "", content);
+  if (token.type == ZX_ARRAY) {
+    zx_set(s->runtime, body, u_text(s, "nativeMemo"), token);
+  }
   u_attr(s, body, "height", zx_number(height));
   u_push(s, children, body);
-  ZxValue row = u_node(s, "div", "", children), key = u_get(s, props, "rowKey");
-  u_attr(s, row, "key",
-         zx_truth(key) ? u_call(s, key, &arg, 1) : u_pixels(s, "row-", index, ""));
+  ZxValue row = u_node(s, "div", "", children);
+  u_attr(s, row, "key", key);
   u_push(s, rows, row);
   *previous_end = offset + height;
 }
@@ -151,6 +208,19 @@ static UI_NATIVE(list_window) {
   double height = u_num(s, u_viewport(s), "height");
   ZxValue retained = u_read(s, props, "retain"),
           row_height = u_get(s, props, "rowHeight"), rows = u_array(s);
+  ZxValue cache = u_get(s, props, "rowMemo");
+  RowMemo memo = {0};
+  if (cache.type == ZX_OBJECT) {
+    memo.item = u_get(s, cache, "item");
+    memo.snapshot = u_get(s, cache, "snapshot");
+    if (memo.item.type == ZX_FUNCTION) {
+      memo.previous = u_get(s, cache, "entries");
+      if (memo.previous.type != ZX_OBJECT) {
+        memo.previous = u_object(s);
+      }
+      memo.current = u_object(s);
+    }
+  }
   double previous_end = 0, total = 0;
   if (row_height.type == ZX_NUMBER) {
     double h = row_height.number;
@@ -173,7 +243,7 @@ static UI_NATIVE(list_window) {
       if (i && index == u_at(s, indices, i - 1).number) {
         continue;
       }
-      render_row(s, props, rows, (size_t)index, index * h, h, &previous_end);
+      render_row(s, props, rows, (size_t)index, index * h, h, &previous_end, &memo);
     }
     total = count_rows * h;
   } else {
@@ -199,12 +269,15 @@ static UI_NATIVE(list_window) {
       }
       double h = u_at(s, heights, i).number;
       if (keep) {
-        render_row(s, props, rows, i, offset, h, &previous_end);
+        render_row(s, props, rows, i, offset, h, &previous_end, &memo);
       }
       offset += h;
     }
   }
   u_push(s, rows, spacer(s, total - previous_end));
+  if (memo.item.type == ZX_FUNCTION) {
+    u_set(s, cache, "entries", memo.current);
+  }
   UI_RETURN(rows);
 }
 
