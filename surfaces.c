@@ -93,7 +93,7 @@ static ZxValue dialog_close(UiScope *s, ZxValue props) {
   u_attr(s, icon, "height", zx_number(24));
   u_attr(s, icon, "viewBox", u_text(s, "0 0 24 24"));
   u_attr(s, icon, "aria-hidden", zx_boolean(1));
-  ZxValue button = u_node(s, "button", "ziran-dialog-close mui-icon-button", icon);
+  ZxValue button = u_node(s, "button", "ziran-dialog-close", icon);
   u_attr(s, button, "id", u_suffix(s, u_get(s, props, "id"), "-close"));
   u_attr(s, button, "type", u_text(s, "button"));
   u_attr(s, button, "aria-label",
@@ -110,6 +110,9 @@ static ZxValue dialog_children(UiScope *s, ZxValue props) {
     ZxValue lead = u_at(s, children, 0);
     ZxValue tag = lead.type == ZX_OBJECT ? u_get(s, lead, "tag") : zx_void();
     if (u_is(tag, "h1") || u_is(tag, "h2") || u_is(tag, "h3")) {
+      ZxValue balance = u_node(s, "div", "ziran-dialog-header-balance", zx_void());
+      u_attr(s, balance, "aria-hidden", zx_boolean(1));
+      u_push(s, header, balance);
       u_push(s, header, lead);
       first = 1;
     }

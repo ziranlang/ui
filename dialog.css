@@ -20,24 +20,47 @@
 .ziran-dialog-header > h2,
 .ziran-dialog-header > h3 {
   flex-grow: 1;
+  flex-basis: 0;
   min-width: 0;
   margin: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.ziran-dialog-header-balance {
+  flex-shrink: 0;
+  width: 44px;
 }
 .ziran-dialog-header-space {
   flex-grow: 1;
 }
-.ziran-dialog-close {
+.ziran-dialog .ziran-dialog-close {
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 40px;
-  height: 40px;
-  padding: 8px;
+  box-sizing: border-box;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px;
   border: none;
-  border-radius: 20px;
+  border-radius: 4px;
   background: transparent;
   color: inherit;
+  box-shadow: none;
+  cursor: pointer;
+}
+.ziran-dialog .ziran-dialog-close:enabled:hover {
+  background: var(--mui-hover, rgba(127, 127, 127, 0.14));
+}
+.ziran-dialog .ziran-dialog-close:enabled:active {
+  background: var(--mui-pressed, rgba(127, 127, 127, 0.24));
+}
+.ziran-dialog .ziran-dialog-close:focus-visible {
+  outline: 2px solid var(--mui-tone, currentColor);
+  outline-offset: -2px;
 }
 .ziran-dialog p {
   margin: 6px 0;
