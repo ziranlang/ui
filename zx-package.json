@@ -15,6 +15,10 @@
       "source": "drag.ts",
       "kind": "library"
     },
+    "press": {
+      "source": "press.ts",
+      "kind": "library"
+    },
     "grid": {
       "source": "grid.ts",
       "kind": "library"

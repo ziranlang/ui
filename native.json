@@ -7,6 +7,7 @@
     "content.c",
     "measure.c",
     "drag.c",
+    "press.c",
     "time-picker.c",
     "rich-editor.c"
   ]
