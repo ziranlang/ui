@@ -54,6 +54,10 @@
     "virtual-list": {
       "source": "virtual-list.tsx",
       "kind": "library"
+    },
+    "rich-editor": {
+      "source": "rich-editor.tsx",
+      "kind": "library"
     }
   },
   "dependencies": {
@@ -68,7 +72,8 @@
     "text-fit.css",
     "text-width.css",
     "time-picker.css",
-    "tooltip.css"
+    "tooltip.css",
+    "rich-editor.css"
   ],
   "hosts": {
     "native": "native.json",

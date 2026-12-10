@@ -271,3 +271,36 @@ While `phase` is active, call `scrollFrame` with a monotonic timestamp in
 milliseconds and the current maximum offset. Its result says whether pixels or
 scheduling changed. Offsets, deltas and bounds are finite pixel values; bounds
 are nonnegative. The caller owns frame scheduling and stops when phase is idle.
+
+
+`RichEditor` in `ui/rich-editor` edits a Markdown value as styled text, using
+native editable fields and the host's shared text layout. It is implemented
+in C with a thin typed entry, like the other UI components.
+
+```tsx
+const editor = richEditorState();
+<RichEditor id="description" label="Description" state={()=>editor} value={()=>text.value}
+  onInput={(markdown)=>{text.value=markdown;}} />
+```
+
+Create `richEditorState()` once outside reactive child expressions and pass it
+through `state` when the editor is built inside a changing condition or list.
+That keeps its selection and undo history when its enclosing view rerenders.
+
+The toolbar applies bold, italic, inline code and strikeout to the selected
+range, and changes paragraph blocks to headings, bullets, checklists, quotes
+or code blocks. Ctrl+B/Ctrl+I apply inline marks; Ctrl+Z/Ctrl+Y undo/redo.
+Enter splits a block and continues lists; Enter on an empty list item returns
+to a paragraph. Backspace at a block start joins the previous block. Checklist
+checkboxes update the controlled Markdown value. Literal punctuation is
+escaped when a block is edited, and untouched blocks retain their original
+source, including line syntax. This is a block editor for the supported
+Markdown subset, rather than a complete CommonMark document editor.
+
+`singleLine` keeps titles on one logical line, offers only inline formatting,
+normalizes pasted line breaks to spaces, and calls optional `onSubmit` on
+Enter. Each editor needs a unique `id`; `value` and `onInput` own persistence.
+Formatted child spans must flatten to the field value. Linux uses the same
+styled runs for painting, selection and caret measurement; Android applies
+native text spans; the browser uses contenteditable spans. Selection offsets
+remain UTF-16 code units on every host.

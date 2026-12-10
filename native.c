@@ -5,6 +5,7 @@ void ui_content_register(ZxRuntime *r);
 void ui_measure_register(ZxRuntime *r);
 void ui_drag_register(ZxRuntime *r);
 void ui_picker_register(ZxRuntime *r);
+void ui_rich_editor_register(ZxRuntime *r);
 
 void zx_ui_components_register(ZxRuntime *r, void *host) {
   (void)host;
@@ -14,4 +15,5 @@ void zx_ui_components_register(ZxRuntime *r, void *host) {
   ui_measure_register(r);
   ui_drag_register(r);
   ui_picker_register(r);
+  ui_rich_editor_register(r);
 }
