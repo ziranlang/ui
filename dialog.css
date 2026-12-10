@@ -1,9 +1,9 @@
 .ziran-dialog {
   padding: 20px;
-  border: 1px solid #dedede;
+  border: 1px solid var(--mui-divider, #dedede);
   border-radius: 16px;
-  background: #ffffff;
-  color: #0b0b0b;
+  background: var(--mui-surface-raised, #ffffff);
+  color: var(--mui-text, #0b0b0b);
   font-size: 14px;
 }
 .ziran-dialog h2 {

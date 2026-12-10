@@ -91,11 +91,15 @@ application state. Its children remain ordinary TSX controls:
 The host centers dialogs independently of document scrolling, blocks background
 input and scrolling, limits keyboard focus to the active dialog, and restores
 focus and document position when it closes. Escape and Android Back request
-cancellation; outside presses are consumed. Tall content scrolls within the
-viewport. Nested dialogs return to their parent. Native accessibility exposes
-only the active modal subtree. The browser uses the HTML dialog top layer.
+cancellation. A press outside the active dialog requests cancellation and
+consumes the gesture without activating the background. A press that starts
+inside the dialog never dismisses it when released outside. Tall content scrolls
+within the viewport. Nested dialogs return to their parent. Native accessibility
+exposes only the active modal subtree. The browser uses the HTML dialog top layer.
 The underlying intrinsic is `<dialog open={...} onCancel={...}>`; handlers take
-no arguments, and the application owns the open state.
+no arguments, and the application owns the open state. Surfaces inherit the
+current MUI surface, text and divider colors when used under a MUI theme,
+including theme changes while open and nested dialogs.
 
 Every dialog has a title bar with a close button that calls `onCancel`, like
 Escape and Back. When the first child is an `h1`, `h2` or `h3`, it becomes the
