@@ -13,6 +13,7 @@ interface DragOptions {
   move: (id: string, point: DragPoint) => void;
   drop: (id: string, point: DragPoint) => void;
   edge?: () => { top: number; bottom: number };
+  scrollBy?: (pixels: number) => boolean;
 }
 
 interface DragGesture {

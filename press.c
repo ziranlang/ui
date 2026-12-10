@@ -94,7 +94,8 @@ static UI_NATIVE(press_gesture) {
   u_set(s, state, "active", signal);
   u_set(s, result, "active", signal);
   u_set(s, state, "options", args[0]);
-  u_set(s, state, "scrollBy", args[1]);
+  ZxValue scroll = u_get(s, args[0], "scrollBy");
+  u_set(s, state, "scrollBy", scroll.type == ZX_FUNCTION ? scroll : args[1]);
   const char *methods[] = {"start", "move", "release", "cancel", "click", "frame"};
   for (int i = 0; i < 6; i++) {
     u_set(s, result, methods[i], u_bind(s, press_callback, state, i, 0));

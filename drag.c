@@ -152,7 +152,8 @@ static UI_NATIVE(drag_gesture) {
   UI_SCOPE;
   ZxValue state = u_object(s), result = u_object(s);
   u_set(s, state, "options", args[0]);
-  u_set(s, state, "scrollBy", args[1]);
+  ZxValue scroll = u_get(s, args[0], "scrollBy");
+  u_set(s, state, "scrollBy", scroll.type == ZX_FUNCTION ? scroll : args[1]);
   const char *names[] = {"active", "moving", "point"};
   ZxValue values[] = {u_text(s, ""), zx_boolean(0), point(s, 0, 0)};
   for (int i = 0; i < 3; i++) {

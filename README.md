@@ -72,6 +72,10 @@ scrolling; `clip` only clips. Give repeated scroll areas stable TSX keys so thei
 offsets follow the same elements during reordering. Removing an area releases
 its offset. This state belongs to the UI host.
 
+Captured gestures accept a `scrollBy(pixels)` callback in their options.
+Use it with `scrollBy(pixels, elementId)` from `scroll` so `dragGesture` and
+`pressGesture` pan the intended scroll container, including drag edge scrolling.
+
 `gridRows(items, columns)` groups numbered choices into rows, preserving order.
 Pass a positive integer column count. It has no host dependency and is shared
 by the Habits color, habit-icon and reward-icon pickers.

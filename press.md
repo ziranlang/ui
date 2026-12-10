@@ -16,3 +16,6 @@ Use stable target IDs. Cancel the gesture when its application context changes,
 such as switching accounts, removing a target or navigating away. The C99
 policy is shared by native and browser hosts; it uses host pointer capture and
 the `scroll` module's existing document scrolling.
+
+Set `scrollBy` in the options to direct touch movement into a constrained
+scroll container, for example `pixels => scrollBy(pixels, "habit-list")`.

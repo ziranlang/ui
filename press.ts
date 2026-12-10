@@ -3,6 +3,7 @@ import type { Signal, PointerEvent, ClickEvent } from "ziran";
 import { scrollBy } from "../scroll";
 
 interface PressOptions {
+  scrollBy?: (pixels: number) => boolean;
   tap: (id: string) => void;
   hold: (id: string) => void;
 }
