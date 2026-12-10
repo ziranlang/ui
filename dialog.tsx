@@ -8,6 +8,7 @@ interface DialogProps {
   label: () => string;
   width: () => number;
   onCancel: () => void;
+  closeLabel?: () => string;
   children?: unknown;
   scrollable?: boolean;
 }

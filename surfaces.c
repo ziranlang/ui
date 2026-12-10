@@ -5,6 +5,7 @@ enum {
   DIALOG_STYLE,
   DIALOG_WIDTH,
   DIALOG_LABEL,
+  DIALOG_CLOSE_LABEL,
   POPOVER_CLASS,
   POPOVER_OPEN,
   POPOVER_WIDTH,
@@ -26,6 +27,11 @@ static UI_NATIVE(surface_binding) {
     UI_RETURN(u_read(s, context, "width"));
   case DIALOG_LABEL:
     UI_RETURN(u_read(s, context, "label"));
+  case DIALOG_CLOSE_LABEL: {
+    ZxValue label = u_get(s, context, "closeLabel");
+    UI_RETURN(label.type == ZX_VOID || label.type == ZX_NULL ? u_text(s, "Close")
+                                                             : u_eval(s, label));
+  }
   case POPOVER_CLASS: {
     ZxValue name = u_get(s, context, "className");
     if (name.type == ZX_VOID || name.type == ZX_NULL) {
@@ -75,13 +81,61 @@ static UI_NATIVE(popover) {
   UI_RETURN(ui_popover(s, args[0]));
 }
 
+static ZxValue dialog_close(UiScope *s, ZxValue props) {
+  ZxValue path = u_node(s, "path", "", zx_void());
+  u_attr(s, path, "d", u_text(s, "M6 6L18 18M18 6L6 18"));
+  u_attr(s, path, "fill", u_text(s, "none"));
+  u_attr(s, path, "stroke", u_text(s, "currentColor"));
+  u_attr(s, path, "stroke-width", zx_number(2));
+  u_attr(s, path, "stroke-linecap", u_text(s, "round"));
+  ZxValue icon = u_node(s, "svg", "", path);
+  u_attr(s, icon, "width", zx_number(24));
+  u_attr(s, icon, "height", zx_number(24));
+  u_attr(s, icon, "viewBox", u_text(s, "0 0 24 24"));
+  u_attr(s, icon, "aria-hidden", zx_boolean(1));
+  ZxValue button = u_node(s, "button", "ziran-dialog-close mui-icon-button", icon);
+  u_attr(s, button, "id", u_suffix(s, u_get(s, props, "id"), "-close"));
+  u_attr(s, button, "type", u_text(s, "button"));
+  u_attr(s, button, "aria-label",
+         u_bind(s, surface_binding, props, DIALOG_CLOSE_LABEL, 0));
+  u_attr(s, button, "onClick", u_get(s, props, "onCancel"));
+  return button;
+}
+
+static ZxValue dialog_children(UiScope *s, ZxValue props) {
+  ZxValue children = u_get(s, props, "children"), header = u_array(s),
+          rest = u_array(s);
+  size_t first = 0;
+  if (children.type == ZX_ARRAY && u_length(children) > 0) {
+    ZxValue lead = u_at(s, children, 0);
+    ZxValue tag = lead.type == ZX_OBJECT ? u_get(s, lead, "tag") : zx_void();
+    if (u_is(tag, "h1") || u_is(tag, "h2") || u_is(tag, "h3")) {
+      u_push(s, header, lead);
+      first = 1;
+    }
+  }
+  if (!first) {
+    u_push(s, header, u_node(s, "div", "ziran-dialog-header-space", zx_void()));
+  }
+  u_push(s, header, dialog_close(s, props));
+  u_push(s, rest, u_node(s, "div", "ziran-dialog-header", header));
+  if (children.type == ZX_ARRAY) {
+    for (size_t i = first; i < u_length(children); i++) {
+      u_push(s, rest, u_at(s, children, i));
+    }
+  } else if (children.type != ZX_VOID && children.type != ZX_NULL) {
+    u_push(s, rest, children);
+  }
+  return rest;
+}
+
 static UI_NATIVE(dialog) {
   UI_SCOPE;
   ZxValue props = args[0];
   int scrollable = zx_truth(u_get(s, props, "scrollable"));
   ZxValue node = u_node(
       s, "dialog", scrollable ? "ziran-dialog ziran-dialog-scroll" : "ziran-dialog",
-      u_get(s, props, "children"));
+      dialog_children(s, props));
   u_attr(s, node, "id", u_get(s, props, "id"));
   u_attr(s, node, "open", u_bind(s, surface_binding, props, DIALOG_OPEN, 0));
   u_attr(s, node, "style",

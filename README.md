@@ -97,6 +97,11 @@ only the active modal subtree. The browser uses the HTML dialog top layer.
 The underlying intrinsic is `<dialog open={...} onCancel={...}>`; handlers take
 no arguments, and the application owns the open state.
 
+Every dialog has a title bar with a close button that calls `onCancel`, like
+Escape and Back. When the first child is an `h1`, `h2` or `h3`, it becomes the
+title beside the button. Pass a translated `closeLabel` for the button's
+accessible name; it defaults to "Close".
+
 For a dialog with fixed headings and actions, opt into `scrollable` and place
 the long content in `DialogBody`. `DialogActions` lays out equal-width buttons:
 
