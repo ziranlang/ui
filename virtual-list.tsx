@@ -14,7 +14,7 @@ export interface RowMemo {
   /** Without snapshot, stable object identity reuses only the row factory.
    * Ordinary JavaScript objects are copied across browser native calls, so this
    * mode requires C-owned identities for browser cache hits. Use snapshot for
-   * portable reuse of JavaScript render inputs. */
+   * reuse of JavaScript render inputs. */
   item: (index: number) => unknown;
   /** Include every render input and return the previous object only while the
    * row is current. This reuses the factory and permits native subtree reuse.

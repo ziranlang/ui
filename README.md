@@ -6,7 +6,7 @@ and native applications. Components build ordinary elements with
 `zx_ui_element`; their styles remain CSS resources. One `native.json` selects
 the implementation for Linux, Android and browser WebAssembly.
 
-The optional `ziran` UI host supplies layout measurements, focus, top layers,
+The `ziran` UI host supplies layout measurements, focus, top layers,
 input and frame scheduling. Pure policies (`gridRows`, `rowWindow`,
 `scroll-motion`, `time-picker-state` and the animation clock) do not query or
 initialize that host. Text-fitting policy stays in `text/fit`; clock and picker
@@ -20,7 +20,7 @@ an ancestor stops scheduling. On reappearance, elapsed time includes the gap.
 All active callbacks run before at most one reactive update. Returning `false`
 marks an unchanged callback; if every callback does so, the host schedules the
 next frame without rebuilding or repainting the UI. Returning void or true
-requests the normal update. This lives in the optional UI host and adds no instructions, builtins or timer service to ZX.
+requests the normal update. This lives in the UI host and adds no instructions, builtins or timer service to the runtime.
 
 ```tsx
 const clock=animationClock();
@@ -70,13 +70,13 @@ Page Up/Down follows keyboard focus; Shift+wheel scrolls horizontally. Android
 touch scrolling carries both axes. `hidden` allows focus reveal without wheel
 scrolling; `clip` only clips. Give repeated scroll areas stable TSX keys so their
 offsets follow the same elements during reordering. Removing an area releases
-its offset. This state belongs to the optional UI host.
+its offset. This state belongs to the UI host.
 
 `gridRows(items, columns)` groups numbered choices into rows, preserving order.
 Pass a positive integer column count. It has no host dependency and is shared
 by the Habits color, habit-icon and reward-icon pickers.
 
-`Dialog` is a controlled modal in the optional UI host. Give it a stable unique
+`Dialog` is a controlled modal in the UI host. Give it a stable unique
 ID, bindings for `open`, `label` and `width`, and an `onCancel` action that updates
 application state. Its children remain ordinary TSX controls:
 
@@ -131,7 +131,7 @@ Render `style={fitted.style()}` on the displayed paragraph so measurement and
 display use the same font size. Without a formatter, sizes use pixels.
 The zero-height container clips their pixels, excludes them from accessibility and pointer input,
 and adds no document scroll extent. Existing bounds settling measures the candidates;
-there are no frame callbacks, polling, new ZX instructions or host services.
+there are no frame callbacks, polling, new instructions or host services.
 The pure size selection policy lives in `text/fit`.
 
 `measureTextWidth(id,text)` in `ui/text-width` measures a single-line label with
@@ -158,7 +158,7 @@ element, the native root handler can receive the key. Escape dismisses an open
 select, popover or dialog before reaching ancestor application navigation.
 Android Back follows the same dismissal order, then sends Escape to the app.
 Applications can handle it on their root element; returning false leaves Back
-to the Android activity. This does not add lifecycle or navigation to ZX core.
+to the Android activity. This does not add lifecycle or navigation to the core.
 
 
 `Popover` is an independently imported, controlled anchored surface. It does
@@ -211,7 +211,7 @@ Unchanged hold and stationary-drag frames skip rendering. Mouse and pen
 gestures lift after six pixels. Touch gestures pan until a
 stationary 600-millisecond hold lifts them. An optional `edge()` viewport range
 adds document autoscroll after 150 milliseconds within 48 pixels of an edge.
-This component imports the optional `scroll` provider; it adds no core opcode.
+This component imports the `scroll` provider; it adds no core opcode.
 `PointerEvent.pointerType` is `mouse`, `touch`, `pen` or an empty unknown type.
 `onPointerMove` also runs without pointer capture and bubbles through ancestors.
 `onPointerEnter` and `onPointerLeave` run once for each entered or left ancestor,
@@ -258,7 +258,7 @@ momentum. Pixel, line and page wheel units retain their magnitude. Hovering a
 row never scrolls it. Choosing a value, closing or starting another gesture
 stops the previous motion. Idle and closed pickers request no animation frames.
 
-`ui/scroll-motion` contains the reusable integer-pixel motion policy without a
+`ui/scroll-motion` contains the integer-pixel motion policy without a
 UI host, timer or stylesheet. Keep a `scrollMotion()` state per scroll axis.
 Use `scrollTo` for immediate positioning/cancellation, `scrollGlide` for wheel
 targets, and `scrollBegin`/`scrollDrag`/`scrollRelease` for a captured gesture.
