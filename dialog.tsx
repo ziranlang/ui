@@ -1,4 +1,4 @@
-import { native } from "ziran";
+import { ui_dialog, ui_dialog_body, ui_dialog_actions } from "./surfaces.c";
 import type { Element } from "ziran";
 import "./dialog.css";
 
@@ -13,8 +13,8 @@ interface DialogProps {
   scrollable?: boolean;
 }
 
-export const Dialog: (props: DialogProps) => Element = native("ui.Dialog");
-export const DialogBody: (props: { children?: unknown }) => Element =
-  native("ui.DialogBody");
-export const DialogActions: (props: { children?: unknown }) => Element =
-  native("ui.DialogActions");
+export const Dialog = ui_dialog as (props: DialogProps) => Element;
+export const DialogBody = ui_dialog_body as (props: { children?: unknown }) => Element;
+export const DialogActions = ui_dialog_actions as (props: {
+  children?: unknown;
+}) => Element;

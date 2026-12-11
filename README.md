@@ -1,10 +1,9 @@
 # UI components
 
-These components and interaction policies are implemented in C99. Their TS/TSX
-entries preserve the typed frontend API and bind the same natives used by Lua
-and native applications. Components build ordinary elements with
-`zx_ui_element`; their styles remain CSS resources. One `native.json` selects
-the implementation for Linux, Android and browser WebAssembly.
+These C99 components and interaction policies compile to portable ZX. The typed
+TS/TSX entries expose the same API to applications on desktop and in the browser.
+Components build ordinary elements with ZX values and capture state in ZX
+callbacks. Their styles remain CSS resources.
 
 The `ziran` UI host supplies layout measurements, focus, top layers,
 input and frame scheduling. Pure policies (`gridRows`, `rowWindow`,

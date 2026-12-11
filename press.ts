@@ -1,4 +1,4 @@
-import { native } from "ziran";
+import { ui_press_gesture } from "./press.c";
 import type { Signal, PointerEvent, ClickEvent } from "ziran";
 import { scrollBy } from "../scroll";
 
@@ -18,10 +18,10 @@ interface PressGesture {
   frame: (time: number) => boolean;
 }
 
-const create: (
+const create = ui_press_gesture as (
   options: PressOptions,
   scroll: (pixels: number) => boolean
-) => PressGesture = native("ui.pressGesture");
+) => PressGesture;
 
 // Wire every pointer handler and onClick. The host captures the pointer;
 // click handles keyboard activation, while release handles pointer taps.

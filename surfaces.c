@@ -1,4 +1,4 @@
-#include "native.h"
+#include "components.h"
 
 enum {
   DIALOG_OPEN,
@@ -13,221 +13,197 @@ enum {
   POPOVER_Y
 };
 
-static UI_NATIVE(surface_binding) {
-  UI_SCOPE;
-  UI_CONTEXT;
+static zx_value surface_binding(zx_value capture, zx_value arguments) {
+  (void)arguments;
+  zx_value context = u_at(capture, 0);
+  int op = u_int(capture, 1);
   switch (op) {
   case DIALOG_OPEN:
   case POPOVER_OPEN:
-    UI_RETURN(u_read(s, context, "open"));
+    return u_read(context, "open");
   case DIALOG_STYLE:
-    UI_RETURN(u_pixels(
-        s, "max-height:", fmax(1, u_num(s, u_viewport(s), "height") - 32), "px"));
+    return u_pixels("max-height:", u_max(1, u_num(zxv_viewport(), "height") - 32),
+                    "px");
   case DIALOG_WIDTH:
-    UI_RETURN(u_read(s, context, "width"));
+    return u_read(context, "width");
   case DIALOG_LABEL:
-    UI_RETURN(u_read(s, context, "label"));
+    return u_read(context, "label");
   case DIALOG_CLOSE_LABEL: {
-    ZxValue label = u_get(s, context, "closeLabel");
-    UI_RETURN(label.type == ZX_VOID || label.type == ZX_NULL ? u_text(s, "Close")
-                                                             : u_eval(s, label));
+    zx_value label = u_get(context, "closeLabel");
+    return u_is_undefined(label) || u_is_null(label) ? zxv_string("Close")
+                                                     : u_eval(label);
   }
   case POPOVER_CLASS: {
-    ZxValue name = u_get(s, context, "className");
-    if (name.type == ZX_VOID || name.type == ZX_NULL) {
-      name = u_text(s, "");
+    zx_value name = u_get(context, "className");
+    if (u_is_undefined(name) || u_is_null(name)) {
+      name = zxv_string("");
     }
-    char *text = zx_to_utf8(r, name);
-    ZxValue result = u_suffix(s, u_text(s, "ziran-popover "), text);
-    free(text);
-    UI_RETURN(result);
+    return zxv_concat(zxv_string("ziran-popover "), zxv_to_string(name));
   }
   case POPOVER_WIDTH: {
-    ZxValue width = u_read(s, context, "width");
-    UI_RETURN(width.type == ZX_VOID || width.type == ZX_NULL ? zx_number(240) : width);
+    zx_value width = u_read(context, "width");
+    return u_is_undefined(width) || u_is_null(width) ? zxv_number(240) : width;
   }
   case POPOVER_X:
   case POPOVER_Y: {
-    ZxValue position = u_get(s, context, "position");
-    UI_RETURN(zx_truth(position)
-                  ? u_get(s, u_eval(s, position), op == POPOVER_X ? "x" : "y")
-                  : zx_void());
+    zx_value position = u_get(context, "position");
+    return zxv_truth(position) ? u_get(u_eval(position), op == POPOVER_X ? "x" : "y")
+                               : zxv_undefined();
   }
   }
-  UI_RETURN(zx_void());
+  return zxv_undefined();
 }
 
-ZxValue ui_popover(UiScope *s, ZxValue props) {
-  ZxValue node = u_node(s, "div", "", u_get(s, props, "children"));
-  u_attr(s, node, "id", u_get(s, props, "id"));
-  u_attr(s, node, "className", u_bind(s, surface_binding, props, POPOVER_CLASS, 0));
-  u_attr(s, node, "popover", u_text(s, "manual"));
-  u_attr(s, node, "popoverOpen", u_bind(s, surface_binding, props, POPOVER_OPEN, 0));
-  u_attr(s, node, "popoverAnchor", u_get(s, props, "anchor"));
-  ZxValue placement = u_get(s, props, "placement");
-  u_attr(s, node, "popoverPlacement",
-         placement.type == ZX_VOID || placement.type == ZX_NULL
-             ? u_text(s, "bottom-start")
-             : placement);
-  u_attr(s, node, "width", u_bind(s, surface_binding, props, POPOVER_WIDTH, 0));
-  u_attr(s, node, "popoverX", u_bind(s, surface_binding, props, POPOVER_X, 0));
-  u_attr(s, node, "popoverY", u_bind(s, surface_binding, props, POPOVER_Y, 0));
-  u_attr(s, node, "onDismiss", u_get(s, props, "onClose"));
+zx_value ui_popover(zx_value props) {
+  zx_value node = u_node("div", "", u_get(props, "children"));
+  u_attr(node, "id", u_get(props, "id"));
+  u_attr(node, "className", u_bind(surface_binding, props, POPOVER_CLASS, 0));
+  u_attr(node, "popover", zxv_string("manual"));
+  u_attr(node, "popoverOpen", u_bind(surface_binding, props, POPOVER_OPEN, 0));
+  u_attr(node, "popoverAnchor", u_get(props, "anchor"));
+  zx_value placement = u_get(props, "placement");
+  u_attr(node, "popoverPlacement",
+         u_is_undefined(placement) || u_is_null(placement) ? zxv_string("bottom-start")
+                                                           : placement);
+  u_attr(node, "width", u_bind(surface_binding, props, POPOVER_WIDTH, 0));
+  u_attr(node, "popoverX", u_bind(surface_binding, props, POPOVER_X, 0));
+  u_attr(node, "popoverY", u_bind(surface_binding, props, POPOVER_Y, 0));
+  u_attr(node, "onDismiss", u_get(props, "onClose"));
   return node;
 }
 
-static UI_NATIVE(popover) {
-  UI_SCOPE;
-  UI_RETURN(ui_popover(s, args[0]));
-}
-
-static ZxValue dialog_close(UiScope *s, ZxValue props) {
-  ZxValue path = u_node(s, "path", "", zx_void());
-  u_attr(s, path, "d", u_text(s, "M6 6L18 18M18 6L6 18"));
-  u_attr(s, path, "fill", u_text(s, "none"));
-  u_attr(s, path, "stroke", u_text(s, "currentColor"));
-  u_attr(s, path, "stroke-width", zx_number(2));
-  u_attr(s, path, "stroke-linecap", u_text(s, "round"));
-  ZxValue icon = u_node(s, "svg", "", path);
-  u_attr(s, icon, "width", zx_number(24));
-  u_attr(s, icon, "height", zx_number(24));
-  u_attr(s, icon, "viewBox", u_text(s, "0 0 24 24"));
-  u_attr(s, icon, "aria-hidden", zx_boolean(1));
-  ZxValue button = u_node(s, "button", "ziran-dialog-close", icon);
-  u_attr(s, button, "id", u_suffix(s, u_get(s, props, "id"), "-close"));
-  u_attr(s, button, "type", u_text(s, "button"));
-  u_attr(s, button, "aria-label",
-         u_bind(s, surface_binding, props, DIALOG_CLOSE_LABEL, 0));
-  u_attr(s, button, "onClick", u_get(s, props, "onCancel"));
+static zx_value dialog_close(zx_value props) {
+  zx_value path = u_node("path", "", zxv_undefined());
+  u_attr(path, "d", zxv_string("M6 6L18 18M18 6L6 18"));
+  u_attr(path, "fill", zxv_string("none"));
+  u_attr(path, "stroke", zxv_string("currentColor"));
+  u_attr(path, "stroke-width", zxv_number(2));
+  u_attr(path, "stroke-linecap", zxv_string("round"));
+  zx_value icon = u_node("svg", "", path);
+  u_attr(icon, "width", zxv_number(24));
+  u_attr(icon, "height", zxv_number(24));
+  u_attr(icon, "viewBox", zxv_string("0 0 24 24"));
+  u_attr(icon, "aria-hidden", zxv_boolean(1));
+  zx_value button = u_node("button", "ziran-dialog-close", icon);
+  u_attr(button, "id", u_suffix(u_get(props, "id"), "-close"));
+  u_attr(button, "type", zxv_string("button"));
+  u_attr(button, "aria-label", u_bind(surface_binding, props, DIALOG_CLOSE_LABEL, 0));
+  u_attr(button, "onClick", u_get(props, "onCancel"));
   return button;
 }
 
-static ZxValue dialog_children(UiScope *s, ZxValue props) {
-  ZxValue children = u_get(s, props, "children"), header = u_array(s),
-          rest = u_array(s);
+static zx_value dialog_children(zx_value props) {
+  zx_value children = u_get(props, "children"), header = zxv_array(),
+           rest = zxv_array();
   size_t first = 0;
-  if (children.type == ZX_ARRAY && u_length(children) > 0) {
-    ZxValue lead = u_at(s, children, 0);
-    ZxValue tag = lead.type == ZX_OBJECT ? u_get(s, lead, "tag") : zx_void();
+  if (zxv_is_array(children) && u_length(children) > 0) {
+    zx_value lead = u_at(children, 0);
+    zx_value tag = u_is_object(lead) ? u_get(lead, "tag") : zxv_undefined();
     if (u_is(tag, "h1") || u_is(tag, "h2") || u_is(tag, "h3")) {
-      ZxValue balance = u_node(s, "div", "ziran-dialog-header-balance", zx_void());
-      u_attr(s, balance, "aria-hidden", zx_boolean(1));
-      u_push(s, header, balance);
-      u_push(s, header, lead);
+      zx_value balance = u_node("div", "ziran-dialog-header-balance", zxv_undefined());
+      u_attr(balance, "aria-hidden", zxv_boolean(1));
+      u_push(header, balance);
+      u_push(header, lead);
       first = 1;
     }
   }
   if (!first) {
-    u_push(s, header, u_node(s, "div", "ziran-dialog-header-space", zx_void()));
+    u_push(header, u_node("div", "ziran-dialog-header-space", zxv_undefined()));
   }
-  u_push(s, header, dialog_close(s, props));
-  u_push(s, rest, u_node(s, "div", "ziran-dialog-header", header));
-  if (children.type == ZX_ARRAY) {
+  u_push(header, dialog_close(props));
+  u_push(rest, u_node("div", "ziran-dialog-header", header));
+  if (zxv_is_array(children)) {
     for (size_t i = first; i < u_length(children); i++) {
-      u_push(s, rest, u_at(s, children, i));
+      u_push(rest, u_at(children, i));
     }
-  } else if (children.type != ZX_VOID && children.type != ZX_NULL) {
-    u_push(s, rest, children);
+  } else if (!u_is_undefined(children) && !u_is_null(children)) {
+    u_push(rest, children);
   }
   return rest;
 }
 
-static UI_NATIVE(dialog) {
-  UI_SCOPE;
-  ZxValue props = args[0];
-  int scrollable = zx_truth(u_get(s, props, "scrollable"));
-  ZxValue node = u_node(
-      s, "dialog", scrollable ? "ziran-dialog ziran-dialog-scroll" : "ziran-dialog",
-      dialog_children(s, props));
-  u_attr(s, node, "id", u_get(s, props, "id"));
-  u_attr(s, node, "open", u_bind(s, surface_binding, props, DIALOG_OPEN, 0));
-  u_attr(s, node, "style",
-         scrollable ? u_bind(s, surface_binding, props, DIALOG_STYLE, 0)
-                    : u_text(s, ""));
-  u_attr(s, node, "width", u_bind(s, surface_binding, props, DIALOG_WIDTH, 0));
-  u_attr(s, node, "aria-label", u_bind(s, surface_binding, props, DIALOG_LABEL, 0));
-  u_attr(s, node, "aria-modal", zx_boolean(1));
-  u_attr(s, node, "onCancel", u_get(s, props, "onCancel"));
-  UI_RETURN(node);
+zx_value ui_dialog(zx_value props) {
+  int scrollable = zxv_truth(u_get(props, "scrollable"));
+  zx_value node =
+      u_node("dialog", scrollable ? "ziran-dialog ziran-dialog-scroll" : "ziran-dialog",
+             dialog_children(props));
+  u_attr(node, "id", u_get(props, "id"));
+  u_attr(node, "open", u_bind(surface_binding, props, DIALOG_OPEN, 0));
+  u_attr(node, "style",
+         scrollable ? u_bind(surface_binding, props, DIALOG_STYLE, 0) : zxv_string(""));
+  u_attr(node, "width", u_bind(surface_binding, props, DIALOG_WIDTH, 0));
+  u_attr(node, "aria-label", u_bind(surface_binding, props, DIALOG_LABEL, 0));
+  u_attr(node, "aria-modal", zxv_boolean(1));
+  u_attr(node, "onCancel", u_get(props, "onCancel"));
+  return node;
 }
 
-static UI_NATIVE(dialog_body) {
-  UI_SCOPE;
-  UI_RETURN(u_node(s, "div", "ziran-dialog-body", u_get(s, args[0], "children")));
+zx_value ui_dialog_body(zx_value props) {
+  return u_node("div", "ziran-dialog-body", u_get(props, "children"));
 }
 
-static UI_NATIVE(dialog_actions) {
-  UI_SCOPE;
-  UI_RETURN(u_node(s, "div", "ziran-dialog-actions", u_get(s, args[0], "children")));
+zx_value ui_dialog_actions(zx_value props) {
+  return u_node("div", "ziran-dialog-actions", u_get(props, "children"));
 }
 
 enum { TIP_WIDTH, TIP_VISIBLE, TIP_X, TIP_Y, TIP_TEXT };
 
-static double tooltip_width(UiScope *s, ZxValue props) {
-  ZxValue box = u_bounds(s, u_get(s, props, "within"));
-  return fmax(1, fmin(280, u_num(s, zx_truth(box) ? box : u_viewport(s), "width")));
+static double tooltip_width(zx_value props) {
+  zx_value box = zxv_bounds(u_get(props, "within"));
+  return u_max(1, u_min(280, u_num(zxv_truth(box) ? box : zxv_viewport(), "width")));
 }
 
-static UI_NATIVE(tooltip_binding) {
-  UI_SCOPE;
-  UI_CONTEXT;
+static zx_value tooltip_binding(zx_value capture, zx_value arguments) {
+  (void)arguments;
+  zx_value context = u_at(capture, 0);
+  int op = u_int(capture, 1);
   if (op == TIP_TEXT) {
-    UI_RETURN(u_read(s, context, "text"));
+    return u_read(context, "text");
   }
   if (op == TIP_WIDTH) {
-    UI_RETURN(zx_number(tooltip_width(s, context)));
+    return zxv_number(tooltip_width(context));
   }
-  ZxValue anchor = u_bounds(s, u_get(s, context, "anchor"));
-  ZxValue viewport = u_viewport(s);
+  zx_value anchor = zxv_bounds(u_get(context, "anchor"));
+  zx_value viewport = zxv_viewport();
   if (op == TIP_VISIBLE) {
-    int visible = zx_truth(u_read(s, context, "open")) &&
-                  u_length(u_read(s, context, "text")) > 0 && zx_truth(anchor) &&
-                  u_num(s, anchor, "y") < u_num(s, viewport, "height") &&
-                  u_num(s, anchor, "y") + u_num(s, anchor, "height") > 0;
-    UI_RETURN(zx_boolean(visible));
+    int visible = zxv_truth(u_read(context, "open")) &&
+                  u_length(u_read(context, "text")) > 0 && zxv_truth(anchor) &&
+                  u_num(anchor, "y") < u_num(viewport, "height") &&
+                  u_num(anchor, "y") + u_num(anchor, "height") > 0;
+    return zxv_boolean(visible);
   }
-  ZxValue area = u_bounds(s, u_get(s, context, "within"));
-  ZxValue tip = u_bounds(s, u_get(s, context, "id"));
-  ZxValue point = u_read(s, context, "point");
-  if (!zx_truth(anchor) || !zx_truth(area)) {
-    UI_RETURN(zx_number(0));
+  zx_value area = zxv_bounds(u_get(context, "within"));
+  zx_value tip = zxv_bounds(u_get(context, "id"));
+  zx_value point = u_read(context, "point");
+  if (!zxv_truth(anchor) || !zxv_truth(area)) {
+    return zxv_number(0);
   }
-  double left = fmax(0, u_num(s, area, "x")), top = fmax(0, u_num(s, area, "y"));
+  double left = u_max(0, u_num(area, "x")), top = u_max(0, u_num(area, "y"));
   double right =
-      fmin(u_num(s, viewport, "width"), u_num(s, area, "x") + u_num(s, area, "width"));
-  double bottom = fmin(u_num(s, viewport, "height"),
-                       u_num(s, area, "y") + u_num(s, area, "height"));
-  double height = zx_truth(tip) ? u_num(s, tip, "height") : 32;
-  double x = u_num(s, anchor, "x") + u_num(s, point, "x"),
-         y = u_num(s, anchor, "y") + u_num(s, point, "y");
-  double above = y - height - 10, width = tooltip_width(s, context);
-  UI_RETURN(zx_number(
-      op == TIP_X ? fmax(left, fmin(right - width, x - width / 2))
-                  : fmax(top, fmin(bottom - height, above < top ? y + 10 : above))));
+      u_min(u_num(viewport, "width"), u_num(area, "x") + u_num(area, "width"));
+  double bottom =
+      u_min(u_num(viewport, "height"), u_num(area, "y") + u_num(area, "height"));
+  double height = zxv_truth(tip) ? u_num(tip, "height") : 32;
+  double x = u_num(anchor, "x") + u_num(point, "x"),
+         y = u_num(anchor, "y") + u_num(point, "y");
+  double above = y - height - 10, width = tooltip_width(context);
+  return zxv_number(
+      op == TIP_X ? u_max(left, u_min(right - width, x - width / 2))
+                  : u_max(top, u_min(bottom - height, above < top ? y + 10 : above)));
 }
 
-static UI_NATIVE(tooltip) {
-  UI_SCOPE;
-  ZxValue props = args[0];
-  ZxValue text = u_node(s, "p", "", u_bind(s, tooltip_binding, props, TIP_TEXT, 0));
-  ZxValue node = u_node(s, "div", "ziran-popover ziran-tooltip", text);
-  u_attr(s, node, "id", u_get(s, props, "id"));
-  u_attr(s, node, "role", u_text(s, "tooltip"));
-  u_attr(s, node, "popover", u_text(s, "manual"));
-  u_attr(s, node, "popoverAnchor", u_get(s, props, "anchor"));
-  u_attr(s, node, "popoverPlacement", u_text(s, "top-start"));
+zx_value ui_tooltip(zx_value props) {
+  zx_value text = u_node("p", "", u_bind(tooltip_binding, props, TIP_TEXT, 0));
+  zx_value node = u_node("div", "ziran-popover ziran-tooltip", text);
+  u_attr(node, "id", u_get(props, "id"));
+  u_attr(node, "role", zxv_string("tooltip"));
+  u_attr(node, "popover", zxv_string("manual"));
+  u_attr(node, "popoverAnchor", u_get(props, "anchor"));
+  u_attr(node, "popoverPlacement", zxv_string("top-start"));
   const char *keys[] = {"width", "popoverOpen", "popoverX", "popoverY"};
   for (int i = 0; i < 4; i++) {
-    u_attr(s, node, keys[i], u_bind(s, tooltip_binding, props, i, 0));
+    u_attr(node, keys[i], u_bind(tooltip_binding, props, i, 0));
   }
-  u_attr(s, node, "onDismiss", u_get(s, props, "onClose"));
-  UI_RETURN(node);
-}
-
-void ui_surfaces_register(ZxRuntime *r) {
-  zx_register_native(r, "ui.Dialog", dialog);
-  zx_register_native(r, "ui.DialogBody", dialog_body);
-  zx_register_native(r, "ui.DialogActions", dialog_actions);
-  zx_register_native(r, "ui.Popover", popover);
-  zx_register_native(r, "ui.Tooltip", tooltip);
+  u_attr(node, "onDismiss", u_get(props, "onClose"));
+  return node;
 }

@@ -1,4 +1,4 @@
-import { native } from "ziran";
+import { ui_fit_text } from "./measure.c";
 import type { Element } from "ziran";
 import { chooseTextFit } from "../text/fit";
 import type { TextFit } from "../text/fit";
@@ -10,7 +10,7 @@ interface FittedText {
   style: () => string;
 }
 
-const create: (
+const create = ui_fit_text as (
   id: string,
   text: () => string,
   width: () => number,
@@ -19,7 +19,7 @@ const create: (
   smallest: number,
   fontSize: ((size: number) => string) | undefined,
   choose: (sizes: number[], heights: number[], maximum: number) => TextFit
-) => FittedText = native("ui.fitText");
+) => FittedText;
 
 export function fitText(
   id: string,

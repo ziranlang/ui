@@ -1,4 +1,12 @@
-import { native } from "ziran";
+import {
+  ui_motion,
+  ui_scroll_to,
+  ui_scroll_glide,
+  ui_scroll_begin,
+  ui_scroll_drag,
+  ui_scroll_release,
+  ui_scroll_frame
+} from "./motion.c";
 
 export interface ScrollMotion {
   offset: number;
@@ -9,24 +17,29 @@ export interface ScrollMotion {
   sampledOffset: number;
 }
 
-export const scrollMotion: () => ScrollMotion = native("ui.scrollMotion");
-export const scrollTo: (state: ScrollMotion, offset: number, maximum: number) => void =
-  native("ui.scrollTo");
-export const scrollGlide: (
-  state: ScrollMotion,
-  delta: number,
-  maximum: number
-) => void = native("ui.scrollGlide");
-export const scrollBegin: (state: ScrollMotion, maximum: number) => void =
-  native("ui.scrollBegin");
-export const scrollDrag: (
+export const scrollMotion = ui_motion as () => ScrollMotion;
+export const scrollTo = ui_scroll_to as (
   state: ScrollMotion,
   offset: number,
   maximum: number
-) => void = native("ui.scrollDrag");
-export const scrollRelease: (state: ScrollMotion) => void = native("ui.scrollRelease");
-export const scrollFrame: (
+) => void;
+export const scrollGlide = ui_scroll_glide as (
+  state: ScrollMotion,
+  delta: number,
+  maximum: number
+) => void;
+export const scrollBegin = ui_scroll_begin as (
+  state: ScrollMotion,
+  maximum: number
+) => void;
+export const scrollDrag = ui_scroll_drag as (
+  state: ScrollMotion,
+  offset: number,
+  maximum: number
+) => void;
+export const scrollRelease = ui_scroll_release as (state: ScrollMotion) => void;
+export const scrollFrame = ui_scroll_frame as (
   state: ScrollMotion,
   time: number,
   maximum: number
-) => boolean = native("ui.scrollFrame");
+) => boolean;

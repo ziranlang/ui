@@ -1,4 +1,4 @@
-import { native } from "ziran";
+import { ui_drag_gesture } from "./drag.c";
 import type { Signal } from "ziran";
 import type { PointerEvent, ClickEvent } from "ziran";
 import { scrollBy } from "../scroll";
@@ -28,10 +28,10 @@ interface DragGesture {
   frame: (time: number) => boolean;
 }
 
-const create: (
+const create = ui_drag_gesture as (
   options: DragOptions,
   scroll: (pixels: number) => boolean
-) => DragGesture = native("ui.dragGesture");
+) => DragGesture;
 
 export function dragGesture(options: DragOptions): DragGesture {
   return create(options, scrollBy);

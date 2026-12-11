@@ -1,4 +1,6 @@
-import { native } from "ziran";
+import { ui_time_picker } from "./time-picker.c";
+import "./motion.c";
+import "./surfaces.c";
 import type { Element } from "ziran";
 import { clockText } from "../time/time";
 import {
@@ -36,7 +38,7 @@ const policy = {
   pickerStep,
   pickerOffset
 };
-const create: (
+const create = ui_time_picker as (
   props: TimePickerProps,
   policy: {
     clockText: (minute: number) => string;
@@ -51,7 +53,7 @@ const create: (
     ) => number;
     pickerOffset: (row: number, visible: number, count: number) => number;
   }
-) => Element = native("ui.TimePicker");
+) => Element;
 
 export function TimePicker(props: TimePickerProps): Element {
   return create(props, policy);

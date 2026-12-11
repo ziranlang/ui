@@ -1,4 +1,9 @@
-import { native } from "ziran";
+import {
+  ui_rich_editor_state,
+  ui_rich_editor_command,
+  ui_rich_editor_history,
+  ui_rich_editor
+} from "./rich-editor.c";
 import type { Element } from "ziran";
 import { markdownLines } from "../text/markdown";
 import type { MarkdownLine } from "../text/markdown";
@@ -9,20 +14,22 @@ export interface RichEditorState {
 }
 
 /** Retain this state outside reactive child expressions. */
-export const richEditorState: () => RichEditorState = native("ui.richEditorState");
+export const richEditorState = ui_rich_editor_state as () => RichEditorState;
 
 export type RichEditorCommand = "undo" | "redo" | "insert" | "insertBlock";
 
-export const richEditorCommand: (
+export function richEditorCommand(
   state: RichEditorState,
   command: RichEditorCommand,
   markdown?: string
-) => boolean = native("ui.richEditorCommand");
+): boolean {
+  return ui_rich_editor_command(state, command, markdown) as boolean;
+}
 
-export const richEditorHistory: (state: RichEditorState) => {
+export const richEditorHistory = ui_rich_editor_history as (state: RichEditorState) => {
   canUndo: boolean;
   canRedo: boolean;
-} = native("ui.richEditorHistory");
+};
 
 export interface RichEditorProps {
   state?: () => RichEditorState;
@@ -41,10 +48,10 @@ export interface RichEditorProps {
 
 /** A controlled Markdown document edited as styled text and checkable blocks.
  * Unedited blocks retain their source bytes. Selection uses UTF-16 offsets. */
-const create: (
+const create = ui_rich_editor as (
   props: RichEditorProps,
   parse: (source: string) => MarkdownLine[]
-) => Element = native("ui.RichEditor");
+) => Element;
 
 export function RichEditor(props: RichEditorProps): Element {
   return create(props, markdownLines);

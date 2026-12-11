@@ -65,7 +65,7 @@
     }
   },
   "dependencies": {
-    "ziran/scroll": "ad9e7fc2c37ff3c43581f949dbeb75b403de2909",
+    "ziran/scroll": "360a28e5943db5fc8e4a63c41d29575cb6008ea7",
     "ziran/text": "latest",
     "ziran/time": "latest"
   },
@@ -80,9 +80,6 @@
     "rich-editor.css"
   ],
   "hosts": {
-    "native": "native.json",
-    "include": [
-      "native.h"
-    ]
+    "include": ["components.h", "native.h"]
   }
 }

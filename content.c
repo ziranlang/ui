@@ -1,256 +1,285 @@
-#include "native.h"
+#include "components.h"
 
-static ZxValue inline_span(UiScope *s, ZxValue span) {
+static zx_value inline_span(zx_value span) {
   static const char *styles[] = {"strong", "emphasis", "strong-emphasis",
                                  "code",   "strike",   "link"};
   static const char *tags[] = {"strong", "em", "strong", "code", "s", "span"};
-  ZxValue text = u_get(s, span, "text"), style = u_get(s, span, "style");
+  static const char *classes[] = {
+      "ziran-markdown-strong",          "ziran-markdown-emphasis",
+      "ziran-markdown-strong-emphasis", "ziran-markdown-code",
+      "ziran-markdown-strike",          "ziran-markdown-link"};
+  zx_value text = u_get(span, "text"), style = u_get(span, "style");
   for (size_t i = 0; i < 6; i++) {
     if (u_is(style, styles[i])) {
-      char name[64];
-      snprintf(name, sizeof name, "ziran-markdown-%s", styles[i]);
-      return u_node(s, tags[i], name, text);
+      return u_node(tags[i], classes[i], text);
     }
   }
   return text;
 }
 
-static ZxValue inline_range(UiScope *s, ZxValue spans, size_t from, size_t end) {
-  ZxValue children = u_array(s);
+static zx_value inline_range(zx_value spans, size_t from, size_t end) {
+  zx_value children = zxv_array();
   for (size_t i = from; i < end; i++) {
-    u_push(s, children, inline_span(s, u_at(s, spans, i)));
+    u_push(children, inline_span(u_at(spans, i)));
   }
   return children;
 }
 
-static UI_NATIVE(markdown_line) {
-  UI_SCOPE;
-  ZxValue props = args[0], line = u_get(s, props, "line"),
-          kind = u_get(s, line, "kind");
-  if (zx_truth(u_get(s, props, "literal"))) {
-    UI_RETURN(u_node(s, "p", "ziran-markdown-line", u_get(s, line, "text")));
+zx_value ui_markdown_line(zx_value props) {
+  zx_value line = u_get(props, "line"), kind = u_get(line, "kind");
+  if (zxv_truth(u_get(props, "literal"))) {
+    return u_node("p", "ziran-markdown-line", u_get(line, "text"));
   }
   if (u_is(kind, "blank") || u_is(kind, "rule")) {
     int rule = u_is(kind, "rule");
-    ZxValue node =
-        u_node(s, rule ? "hr" : "div",
-               rule ? "ziran-markdown-rule" : "ziran-markdown-line", zx_void());
-    u_attr(s, node, rule ? "role" : "aria-hidden",
-           rule ? u_text(s, "separator") : zx_boolean(1));
-    UI_RETURN(node);
+    zx_value node =
+        u_node(rule ? "hr" : "div",
+               rule ? "ziran-markdown-rule" : "ziran-markdown-line", zxv_undefined());
+    u_attr(node, rule ? "role" : "aria-hidden",
+           rule ? zxv_string("separator") : zxv_boolean(1));
+    return node;
   }
-  ZxValue spans = u_get(s, line, "spans"), children = u_array(s);
+  zx_value spans = u_get(line, "spans"), children = zxv_array();
   if (u_is(kind, "code")) {
     for (size_t i = 0; i < u_length(spans); i++) {
-      u_push(s, children, u_get(s, u_at(s, spans, i), "text"));
+      u_push(children, u_get(u_at(spans, i), "text"));
     }
-    UI_RETURN(u_node(s, "pre", "ziran-markdown-line ziran-markdown-code-block",
-                     u_node(s, "code", "", children)));
+    return u_node("pre", "ziran-markdown-line ziran-markdown-code-block",
+                  u_node("code", "", children));
   }
   if (u_length(spans) <= 64) {
-    children = inline_range(s, spans, 0, u_length(spans));
+    children = inline_range(spans, 0, u_length(spans));
   } else {
     for (size_t from = 0; from < u_length(spans); from += 64) {
       size_t end = from + 64 < u_length(spans) ? from + 64 : u_length(spans);
-      u_push(s, children, u_node(s, "span", "", inline_range(s, spans, from, end)));
+      u_push(children, u_node("span", "", inline_range(spans, from, end)));
     }
   }
   if (u_is(kind, "heading")) {
-    int level = (int)u_num(s, line, "level");
+    int level = (int)u_num(line, "level");
     char tag[] = "h6";
     if (level >= 1 && level <= 5) {
       tag[1] = (char)('0' + level);
     }
-    UI_RETURN(u_node(s, tag, "ziran-markdown-line ziran-markdown-heading", children));
+    return u_node(tag, "ziran-markdown-line ziran-markdown-heading", children);
   }
   if (u_is(kind, "quote") || u_is(kind, "bullet") || u_is(kind, "ordered")) {
-    ZxValue marked = u_array(s);
-    ZxValue marker = u_node(s, "span", "ziran-markdown-marker",
-                            u_suffix(s, u_get(s, line, "marker"), " "));
-    u_attr(s, marker, "aria-hidden", zx_boolean(1));
-    u_push(s, marked, marker);
-    u_push(s, marked, children);
+    zx_value marked = zxv_array();
+    zx_value marker =
+        u_node("span", "ziran-markdown-marker", u_suffix(u_get(line, "marker"), " "));
+    u_attr(marker, "aria-hidden", zxv_boolean(1));
+    u_push(marked, marker);
+    u_push(marked, children);
     if (u_is(kind, "quote")) {
-      UI_RETURN(
-          u_node(s, "blockquote", "ziran-markdown-line ziran-markdown-quote", marked));
+      return u_node("blockquote", "ziran-markdown-line ziran-markdown-quote", marked);
     }
-    ZxValue item = u_node(s, "li", "ziran-markdown-line", marked);
+    zx_value item = u_node("li", "ziran-markdown-line", marked);
     int ordered = u_is(kind, "ordered");
-    ZxValue list = u_node(s, ordered ? "ol" : "ul", "ziran-markdown-list", item);
-    u_attr(s, list, "role", u_text(s, "list"));
+    zx_value list = u_node(ordered ? "ol" : "ul", "ziran-markdown-list", item);
+    u_attr(list, "role", zxv_string("list"));
     if (ordered) {
-      char *text = zx_to_utf8(r, u_get(s, line, "marker"));
-      double start = strtod(text, NULL);
-      free(text);
-      u_attr(s, list, "start", zx_number(start));
+      zx_value marker = u_get(line, "marker");
+      double start = 0;
+      for (size_t i = 0; i < u_length(marker); i++) {
+        unsigned unit = u_code(marker, i);
+        if (unit < '0' || unit > '9') {
+          break;
+        }
+        start = start * 10 + (unit - '0');
+      }
+      u_attr(list, "start", zxv_number(start));
     }
-    UI_RETURN(list);
+    return list;
   }
-  UI_RETURN(u_node(s, "p", "ziran-markdown-line", children));
+  return u_node("p", "ziran-markdown-line", children);
 }
 
-static ZxValue row_window(UiScope *s, double count, double row_height, double top,
-                          double height, double overscan) {
-  double first = fmin(count, fmax(0, floor(-top / row_height) - overscan));
-  double end = fmin(count, fmax(first, ceil((height - top) / row_height) + overscan));
-  ZxValue range = u_object(s);
-  u_number(s, range, "first", first);
-  u_number(s, range, "end", end);
-  u_number(s, range, "before", first * row_height);
-  u_number(s, range, "after", (count - end) * row_height);
+static zx_value row_window(double count, double row_height, double top, double height,
+                           double overscan) {
+  double first = u_min(count, u_max(0, floor(-top / row_height) - overscan));
+  double end = u_min(count, u_max(first, ceil((height - top) / row_height) + overscan));
+  zx_value range = zxv_object();
+  u_number(range, "first", first);
+  u_number(range, "end", end);
+  u_number(range, "before", first * row_height);
+  u_number(range, "after", (count - end) * row_height);
   return range;
 }
 
-static UI_NATIVE(row_window_native) {
-  UI_SCOPE;
-  UI_RETURN(row_window(s, args[0].number, args[1].number, args[2].number,
-                       args[3].number, count > 4 ? args[4].number : 2));
+zx_value ui_row_window(zx_value count, zx_value row_height, zx_value top,
+                       zx_value height, zx_value overscan) {
+  return row_window(u_value_number(count), u_value_number(row_height),
+                    u_value_number(top), u_value_number(height),
+                    u_value_number(overscan));
 }
 
-static ZxValue spacer(UiScope *s, double height) {
-  ZxValue blocks = u_array(s);
+static zx_value spacer(double height) {
+  zx_value blocks = zxv_array();
   for (size_t i = 0; height > 0; i++) {
-    double part = fmin(32760, height);
-    ZxValue block = u_node(s, "div", "", zx_void());
-    u_attr(s, block, "key", u_pixels(s, "space-", (double)i, ""));
-    u_attr(s, block, "height", zx_number(part));
-    u_push(s, blocks, block);
+    double part = u_min(32760, height);
+    zx_value block = u_node("div", "", zxv_undefined());
+    u_attr(block, "key", u_pixels("space-", (double)i, ""));
+    u_attr(block, "height", zxv_number(part));
+    u_push(blocks, block);
     height -= part;
   }
-  ZxValue node = u_node(s, "div", "", blocks);
-  u_attr(s, node, "aria-hidden", zx_boolean(1));
+  zx_value node = u_node("div", "", blocks);
+  u_attr(node, "aria-hidden", zxv_boolean(1));
   return node;
 }
 
 typedef struct {
-  ZxValue item, snapshot, previous, current;
+  zx_value item, snapshot, previous, current;
 } RowMemo;
 
-static ZxValue render_content(UiScope *s, ZxValue render, ZxValue key, ZxValue index,
-                              const RowMemo *memo, ZxValue *token) {
-  if (memo->item.type != ZX_FUNCTION || key.type != ZX_STRING) {
-    return u_call(s, render, &index, 1);
+static zx_value render_content(zx_value render, zx_value key, zx_value index,
+                               const RowMemo *memo, zx_value *token) {
+  if (!u_is_function(memo->item) || !zxv_is_string(key)) {
+    return zxv_call1(render, index);
   }
-  ZxValue entry = zx_get(s->runtime, memo->previous, key), item;
-  if (memo->snapshot.type == ZX_FUNCTION) {
-    ZxValue prior = entry.type == ZX_ARRAY && entry.heap->length == 4
-                        ? entry.heap->items[1]
-                        : zx_void();
-    const ZxValue args[] = {index, prior};
-    item = u_call(s, memo->snapshot, args, sizeof args / sizeof *args);
+  zx_value entry = zxv_get(memo->previous, key), item;
+  if (u_is_function(memo->snapshot)) {
+    zx_value prior =
+        zxv_is_array(entry) && u_length(entry) == 4 ? u_at(entry, 1) : zxv_undefined();
+    item = zxv_call2(memo->snapshot, index, prior);
   } else {
-    item = u_call(s, memo->item, &index, 1);
+    item = zxv_call1(memo->item, index);
   }
-  if (item.type != ZX_OBJECT) {
-    return u_call(s, render, &index, 1);
+  if (!u_is_object(item)) {
+    return zxv_call1(render, index);
   }
-  ZxValue content;
-  if (entry.type == ZX_ARRAY && entry.heap->length == 4 &&
-      entry.heap->items[0].type == ZX_NUMBER &&
-      entry.heap->items[0].number == index.number &&
-      entry.heap->items[1].type == ZX_OBJECT &&
-      entry.heap->items[1].heap == item.heap &&
-      entry.heap->items[2].type == ZX_FUNCTION &&
-      entry.heap->items[2].heap == render.heap) {
-    content = entry.heap->items[3];
+  zx_value content;
+  if (zxv_is_array(entry) && u_length(entry) == 4 && zxv_equal(u_at(entry, 0), index) &&
+      zxv_equal(u_at(entry, 1), item) && zxv_equal(u_at(entry, 2), render)) {
+    content = u_at(entry, 3);
   } else {
-    content = u_call(s, render, &index, 1);
-    const ZxValue fields[] = {index, item, render, content};
-    entry = zx_array(s->runtime, fields, sizeof fields / sizeof *fields);
+    content = zxv_call1(render, index);
+    const zx_value fields[] = {index, item, render, content};
+    entry = u_array(fields, 4);
   }
-  zx_set(s->runtime, memo->current, key, entry);
-  if (memo->snapshot.type == ZX_FUNCTION) {
+  zxv_set(memo->current, key, entry);
+  if (u_is_function(memo->snapshot)) {
     *token = entry;
   }
   return content;
 }
 
-static void render_row(UiScope *s, ZxValue props, ZxValue rows, size_t index,
-                       double offset, double height, double *previous_end,
-                       const RowMemo *memo) {
-  ZxValue children = u_array(s), arg = zx_number((double)index);
-  u_push(s, children, spacer(s, offset - *previous_end));
-  ZxValue render = u_get(s, props, "render"), key, content, token = zx_void();
-  if (memo->item.type == ZX_FUNCTION) {
-    ZxValue key_fn = u_get(s, props, "rowKey");
-    key =
-        zx_truth(key_fn) ? u_call(s, key_fn, &arg, 1) : u_pixels(s, "row-", index, "");
-    content = render_content(s, render, key, arg, memo, &token);
+static void render_row(zx_value props, zx_value rows, size_t index, double offset,
+                       double height, double *previous_end, const RowMemo *memo) {
+  zx_value children = zxv_array(), arg = zxv_number((double)index);
+  u_push(children, spacer(offset - *previous_end));
+  zx_value render = u_get(props, "render"), key, content, token = zxv_undefined();
+  if (u_is_function(memo->item)) {
+    zx_value key_fn = u_get(props, "rowKey");
+    key = zxv_truth(key_fn) ? zxv_call1(key_fn, arg) : u_pixels("row-", index, "");
+    content = render_content(render, key, arg, memo, &token);
   } else {
-    content = u_call(s, render, &arg, 1);
-    ZxValue key_fn = u_get(s, props, "rowKey");
-    key =
-        zx_truth(key_fn) ? u_call(s, key_fn, &arg, 1) : u_pixels(s, "row-", index, "");
+    content = zxv_call1(render, arg);
+    zx_value key_fn = u_get(props, "rowKey");
+    key = zxv_truth(key_fn) ? zxv_call1(key_fn, arg) : u_pixels("row-", index, "");
   }
-  ZxValue body = u_node(s, "div", "", content);
-  if (token.type == ZX_ARRAY) {
-    zx_set(s->runtime, body, u_text(s, "nativeMemo"), token);
+  zx_value body = u_node("div", "", content);
+  if (zxv_is_array(token)) {
+    zxv_set(body, zxv_string("nativeMemo"), token);
   }
-  u_attr(s, body, "height", zx_number(height));
-  u_push(s, children, body);
-  ZxValue row = u_node(s, "div", "", children);
-  u_attr(s, row, "key", key);
-  u_push(s, rows, row);
+  u_attr(body, "height", zxv_number(height));
+  u_push(children, body);
+  zx_value row = u_node("div", "", children);
+  u_attr(row, "key", key);
+  u_push(rows, row);
   *previous_end = offset + height;
 }
 
-static int compare_index(const void *a, const void *b) {
-  double x = ((const ZxValue *)a)->number, y = ((const ZxValue *)b)->number;
-  return (x > y) - (x < y);
+static void sift_indices(zx_value indices, size_t at, size_t length) {
+  double value = u_at_number(indices, at);
+  while (at < length / 2) {
+    size_t child = at * 2 + 1;
+    double larger = u_at_number(indices, child);
+    if (child + 1 < length) {
+      double right = u_at_number(indices, child + 1);
+      if (right > larger) {
+        child++;
+        larger = right;
+      }
+    }
+    if (larger <= value) {
+      break;
+    }
+    zxv_set(indices, zxv_number(at), zxv_number(larger));
+    at = child;
+  }
+  zxv_set(indices, zxv_number(at), zxv_number(value));
 }
 
-static UI_NATIVE(list_window) {
-  UI_SCOPE;
-  UI_CONTEXT;
-  ZxValue props = context, box = u_bounds(s, u_get(s, props, "id"));
-  double count_rows = u_num(s, props, "count"),
-         top = zx_truth(box) ? u_num(s, box, "y") : 0;
-  double height = u_num(s, u_viewport(s), "height");
-  ZxValue retained = u_read(s, props, "retain"),
-          row_height = u_get(s, props, "rowHeight"), rows = u_array(s);
-  ZxValue cache = u_get(s, props, "rowMemo");
-  RowMemo memo = {0};
-  if (cache.type == ZX_OBJECT) {
-    memo.item = u_get(s, cache, "item");
-    memo.snapshot = u_get(s, cache, "snapshot");
-    if (memo.item.type == ZX_FUNCTION) {
-      memo.previous = u_get(s, cache, "entries");
-      if (memo.previous.type != ZX_OBJECT) {
-        memo.previous = u_object(s);
+/* Sort the visible and retained rows together in document order. */
+static void sort_indices(zx_value indices, size_t length) {
+  for (size_t i = length / 2; i > 0; i--) {
+    sift_indices(indices, i - 1, length);
+  }
+  for (size_t i = length; i > 1; i--) {
+    zx_value top = u_at(indices, 0);
+    zxv_set(indices, zxv_number(0), u_at(indices, i - 1));
+    zxv_set(indices, zxv_number(i - 1), top);
+    sift_indices(indices, 0, i - 1);
+  }
+}
+
+static zx_value list_window(zx_value capture, zx_value arguments) {
+  zx_value context = u_at(capture, 0);
+  (void)arguments;
+  zx_value props = context, box = zxv_bounds(u_get(props, "id"));
+  double count_rows = u_num(props, "count"), top = zxv_truth(box) ? u_num(box, "y") : 0;
+  double height = u_num(zxv_viewport(), "height");
+  zx_value retained = u_read(props, "retain"), row_height = u_get(props, "rowHeight"),
+           rows = zxv_array();
+  zx_value cache = u_get(props, "rowMemo");
+  RowMemo memo;
+  memo.item = zxv_undefined();
+  if (u_is_object(cache)) {
+    memo.item = u_get(cache, "item");
+    memo.snapshot = u_get(cache, "snapshot");
+    if (u_is_function(memo.item)) {
+      memo.previous = u_get(cache, "entries");
+      if (!u_is_object(memo.previous)) {
+        memo.previous = zxv_object();
       }
-      memo.current = u_object(s);
+      memo.current = zxv_object();
     }
   }
   double previous_end = 0, total = 0;
-  if (row_height.type == ZX_NUMBER) {
-    double h = row_height.number;
-    ZxValue range = row_window(s, count_rows, h, top, height, 2);
-    size_t first = (size_t)u_num(s, range, "first"),
-           end = (size_t)u_num(s, range, "end");
-    ZxValue indices = u_array(s);
+  if (zxv_is_number(row_height)) {
+    double h = u_value_number(row_height);
+    zx_value range = row_window(count_rows, h, top, height, 2);
+    size_t first = (size_t)u_num(range, "first"), end = (size_t)u_num(range, "end");
+    zx_value indices = zxv_array();
     for (size_t i = first; i < end; i++) {
-      u_push(s, indices, zx_number((double)i));
+      u_push(indices, zxv_number((double)i));
     }
     for (size_t i = 0; i < u_length(retained); i++) {
-      double index = u_at(s, retained, i).number;
+      double index = u_at_number(retained, i);
       if (index >= 0 && index < count_rows && floor(index) == index) {
-        u_push(s, indices, zx_number(index));
+        u_push(indices, zxv_number(index));
       }
     }
-    qsort(indices.heap->items, u_length(indices), sizeof(ZxValue), compare_index);
-    for (size_t i = 0; i < u_length(indices); i++) {
-      double index = u_at(s, indices, i).number;
-      if (i && index == u_at(s, indices, i - 1).number) {
+    size_t length = u_length(indices);
+    if (length > end - first) {
+      sort_indices(indices, length);
+    }
+    double previous_index = -1;
+    for (size_t i = 0; i < length; i++) {
+      double index = u_at_number(indices, i);
+      if (index == previous_index) {
         continue;
       }
-      render_row(s, props, rows, (size_t)index, index * h, h, &previous_end, &memo);
+      previous_index = index;
+      render_row(props, rows, (size_t)index, index * h, h, &previous_end, &memo);
     }
     total = count_rows * h;
   } else {
-    ZxValue heights = u_eval(s, row_height);
+    zx_value heights = u_eval(row_height);
     double first = count_rows, end = count_rows;
     for (size_t i = 0; i < count_rows; i++) {
-      double h = u_at(s, heights, i).number;
+      double h = u_at_number(heights, i);
       if (first == count_rows && top + total + h > 0) {
         first = (double)i;
       }
@@ -259,37 +288,30 @@ static UI_NATIVE(list_window) {
       }
       total += h;
     }
-    first = fmax(0, first - 2);
-    end = fmin(count_rows, fmax(first, end + 2));
+    first = u_max(0, first - 2);
+    end = u_min(count_rows, u_max(first, end + 2));
     double offset = 0;
     for (size_t i = 0; i < count_rows; i++) {
       int keep = i >= first && i < end;
       for (size_t j = 0; !keep && j < u_length(retained); j++) {
-        keep = u_at(s, retained, j).number == i;
+        keep = u_at_number(retained, j) == i;
       }
-      double h = u_at(s, heights, i).number;
+      double h = u_at_number(heights, i);
       if (keep) {
-        render_row(s, props, rows, i, offset, h, &previous_end, &memo);
+        render_row(props, rows, i, offset, h, &previous_end, &memo);
       }
       offset += h;
     }
   }
-  u_push(s, rows, spacer(s, total - previous_end));
-  if (memo.item.type == ZX_FUNCTION) {
-    u_set(s, cache, "entries", memo.current);
+  u_push(rows, spacer(total - previous_end));
+  if (u_is_function(memo.item)) {
+    u_set(cache, "entries", memo.current);
   }
-  UI_RETURN(rows);
+  return rows;
 }
 
-static UI_NATIVE(virtual_list) {
-  UI_SCOPE;
-  ZxValue node = u_node(s, "div", "", u_bind(s, list_window, args[0], 0, 0));
-  u_attr(s, node, "id", u_get(s, args[0], "id"));
-  UI_RETURN(node);
-}
-
-void ui_content_register(ZxRuntime *r) {
-  zx_register_native(r, "ui.MarkdownLineView", markdown_line);
-  zx_register_native(r, "ui.rowWindow", row_window_native);
-  zx_register_native(r, "ui.VirtualList", virtual_list);
+zx_value ui_virtual_list(zx_value props) {
+  zx_value node = u_node("div", "", u_bind(list_window, props, 0, 0));
+  u_attr(node, "id", u_get(props, "id"));
+  return node;
 }

@@ -1,10 +1,10 @@
-import { native } from "ziran";
+import { ui_popover } from "./surfaces.c";
 import type { Element } from "ziran";
 import "./popover.css";
 
 export type PopoverPlacement = "bottom-start" | "bottom-end" | "top-start" | "top-end";
 
-interface PopoverProps {
+export interface PopoverProps {
   id: string;
   anchor?: string;
   position?: () => { x: number; y: number };
@@ -16,4 +16,4 @@ interface PopoverProps {
   children?: unknown;
 }
 
-export const Popover: (props: PopoverProps) => Element = native("ui.Popover");
+export const Popover = ui_popover as (props: PopoverProps) => Element;

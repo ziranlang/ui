@@ -1,6 +1,7 @@
 #ifndef ZIRAN_UI_NATIVE_H
 #define ZIRAN_UI_NATIVE_H
 
+/* Helpers for modules that still build elements in the native runtime. */
 #include "zx/ui/builder.h"
 #include <math.h>
 #include <stdlib.h>
@@ -178,10 +179,4 @@ static inline void u_focus(UiScope *s, ZxValue id) {
   (void)index;                                                                         \
   (void)op
 
-ZxValue ui_motion(UiScope *s);
-void ui_scroll_to(UiScope *s, ZxValue state, double offset, double maximum);
-void ui_scroll_glide(UiScope *s, ZxValue state, double delta, double maximum);
-int ui_scroll_frame(UiScope *s, ZxValue state, double time, double maximum);
-ZxValue ui_popover(UiScope *s, ZxValue props);
-void zx_ui_components_register(ZxRuntime *r, void *host);
 #endif

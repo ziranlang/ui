@@ -1,4 +1,4 @@
-import { native } from "ziran";
+import { ui_row_window, ui_virtual_list } from "./content.c";
 import type { Element } from "ziran";
 
 export interface RowWindow {
@@ -11,10 +11,7 @@ export interface RowWindow {
 /** Cache pure rows. Change the returned identity whenever a render input or
  * handler changes. Return undefined for rows that read live state or use effects. */
 export interface RowMemo {
-  /** Without snapshot, stable object identity reuses only the row factory.
-   * Ordinary JavaScript objects are copied across browser native calls, so this
-   * mode requires C-owned identities for browser cache hits. Use snapshot for
-   * reuse of JavaScript render inputs. */
+  /** Stable object identity reuses the row factory in desktop and browser ZX. */
   item: (index: number) => unknown;
   /** Include every render input and return the previous object only while the
    * row is current. This reuses the factory and permits native subtree reuse.
@@ -32,11 +29,14 @@ interface ListProps {
   render: (index: number) => Element;
 }
 
-export const rowWindow: (
+export function rowWindow(
   count: number,
   rowHeight: number,
   top: number,
   height: number,
   overscan?: number
-) => RowWindow = native("ui.rowWindow");
-export const VirtualList: (props: ListProps) => Element = native("ui.VirtualList");
+): RowWindow {
+  return ui_row_window(count, rowHeight, top, height, overscan) as RowWindow;
+}
+
+export const VirtualList = ui_virtual_list as (props: ListProps) => Element;

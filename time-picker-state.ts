@@ -1,4 +1,4 @@
-import { native } from "ziran";
+import { ui_picker_state } from "./motion.c";
 import type { ScrollMotion } from "./scroll-motion";
 
 export interface TimePickerState {
@@ -16,4 +16,4 @@ export interface TimePickerState {
   grab: number;
 }
 
-export const timePickerState: () => TimePickerState = native("ui.timePickerState");
+export const timePickerState = ui_picker_state as () => TimePickerState;

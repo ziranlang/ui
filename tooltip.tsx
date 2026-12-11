@@ -1,4 +1,4 @@
-import { native } from "ziran";
+import { ui_tooltip } from "./surfaces.c";
 import type { Element } from "ziran";
 import "./popover.css";
 import "./tooltip.css";
@@ -13,4 +13,4 @@ interface TooltipProps {
   onClose: () => void;
 }
 
-export const Tooltip: (props: TooltipProps) => Element = native("ui.Tooltip");
+export const Tooltip = ui_tooltip as (props: TooltipProps) => Element;

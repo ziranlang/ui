@@ -1,4 +1,4 @@
-import { native } from "ziran";
+import { ui_markdown_line } from "./content.c";
 import type { Element } from "ziran";
 import type { MarkdownLine, MarkdownSpan } from "../text/markdown";
 import "./markdown.css";
@@ -8,5 +8,6 @@ interface MarkdownLineViewProps {
   literal?: boolean;
 }
 
-export const MarkdownLineView: (props: MarkdownLineViewProps) => Element =
-  native("ui.MarkdownLineView");
+export const MarkdownLineView = ui_markdown_line as (
+  props: MarkdownLineViewProps
+) => Element;
