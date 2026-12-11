@@ -2,7 +2,17 @@
 
 /* Documents live in managed values captured by the component. A block retains
  * its original source until changed; marks are per UTF-16 unit, like selection. */
-enum { RE_RENDER, RE_INPUT, RE_SELECT, RE_KEY, RE_MARK, RE_KIND, RE_CHECK, RE_UNDO };
+enum {
+  RE_RENDER,
+  RE_INPUT,
+  RE_SELECT,
+  RE_KEY,
+  RE_MARK,
+  RE_KIND,
+  RE_CHECK,
+  RE_UNDO,
+  RE_ACTIVATE
+};
 
 enum { STRONG = 1, EMPHASIS = 2, CODE = 4, STRIKE = 8, LINK = 16 };
 
@@ -67,7 +77,16 @@ static int span_mark(ZxValue kind) {
                                          : 0;
 }
 
-static ZxValue parse(UiScope *s, ZxValue source, int single, ZxValue fn) {
+static int has_image(UiScope *s, ZxValue spans) {
+  for (size_t i = 0; i < u_length(spans); i++) {
+    if (zx_truth(u_get(s, u_at(s, spans, i), "image"))) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+static ZxValue parse(UiScope *s, ZxValue source, int single, int custom, ZxValue fn) {
   ZxValue lines = u_call(
               s, fn, single ? (ZxValue[]){join(s, u_text(s, "x "), source)} : &source,
               1),
@@ -103,6 +122,13 @@ static ZxValue parse(UiScope *s, ZxValue source, int single, ZxValue fn) {
       continue;
     }
     ZxValue kind = u_get(s, line, "kind"), spans = u_get(s, line, "spans");
+    if (!single && custom && has_image(s, spans)) {
+      ZxValue image = block(s, "literal", raw);
+      u_set(s, image, "raw", raw);
+      u_set(s, image, "dirty", zx_boolean(0));
+      u_push(s, blocks, image);
+      continue;
+    }
     const char *name = !single && u_is(kind, "heading")   ? "heading"
                        : !single && u_is(kind, "bullet")  ? "bullet"
                        : !single && u_is(kind, "ordered") ? "ordered"
@@ -179,6 +205,13 @@ static ZxValue parse(UiScope *s, ZxValue source, int single, ZxValue fn) {
     u_push(s, blocks, block(s, "paragraph", u_text(s, "")));
   }
   return blocks;
+}
+
+static ZxValue parse_document(UiScope *s, ZxValue c, ZxValue markdown) {
+  ZxValue props = u_get(s, c, "props");
+  return parse(s, markdown, zx_truth(u_read(s, props, "singleLine")),
+               u_get(s, props, "renderBlock").type == ZX_FUNCTION,
+               u_get(s, c, "parser"));
 }
 
 static ZxValue escaped(UiScope *s, ZxValue text, int code) {
@@ -269,6 +302,9 @@ static ZxValue serialize_block(UiScope *s, ZxValue b) {
   }
   ZxValue text = u_get(s, b, "text"), marks = u_get(s, b, "marks"),
           links = u_get(s, b, "links"), kind = u_get(s, b, "kind"), out = u_text(s, "");
+  if (u_is(kind, "literal")) {
+    return text;
+  }
   if (u_is(kind, "code")) {
     ZxValue fence = ticks(s, text, 3);
     return join(s, u_suffix(s, join(s, u_suffix(s, fence, "\n"), text), "\n"), fence);
@@ -389,21 +425,22 @@ static ZxValue input_id(UiScope *s, ZxValue c, size_t index) {
 }
 
 static void focus_block(UiScope *s, ZxValue c, size_t index, size_t caret) {
+  u_number(s, c, "active", index);
+  u_number(s, c, "anchor", caret);
+  u_number(s, c, "caret", caret);
   if (!s->runtime->focus) {
     return;
   }
   char *id = zx_to_utf8(s->runtime, input_id(s, c, index));
   s->runtime->focus(s->runtime, id, (int)caret, 1);
   free(id);
-  u_number(s, c, "active", index);
-  u_number(s, c, "anchor", caret);
-  u_number(s, c, "caret", caret);
 }
 
 static ZxValue segment(UiScope *s, ZxValue b, size_t from, size_t end) {
   ZxValue result = block(s, "paragraph", slice(s, u_get(s, b, "text"), from, end));
   u_set(s, result, "kind", u_get(s, b, "kind"));
   u_set(s, result, "level", u_get(s, b, "level"));
+  u_set(s, result, "checked", u_get(s, b, "checked"));
   ZxValue marks = u_array(s), links = u_array(s);
   for (size_t i = from; i < end; i++) {
     u_push(s, marks, u_at(s, u_get(s, b, "marks"), i));
@@ -442,6 +479,119 @@ static void replace_text(UiScope *s, ZxValue c, ZxValue b, ZxValue next) {
   u_set(s, b, "dirty", zx_boolean(1));
 }
 
+static void sync_editor(UiScope *s, ZxValue c) {
+  ZxValue external = u_read(s, u_get(s, c, "props"), "value");
+  if (equal(external, u_get(s, c, "source"))) {
+    return;
+  }
+  u_set(s, c, "source", external);
+  u_set(s, c, "blocks", parse_document(s, c, external));
+  u_number(s, c, "active", 0);
+  u_number(s, c, "anchor", 0);
+  u_number(s, c, "caret", 0);
+  u_set(s, c, "typingSet", zx_boolean(0));
+  u_set(s, c, "history", u_array(s));
+  u_set(s, c, "redo", u_array(s));
+}
+
+static int restore_history(UiScope *s, ZxValue c, int redo) {
+  const char *key = redo ? "redo" : "history";
+  ZxValue history = u_get(s, c, key);
+  size_t length = u_length(history);
+  if (!length) {
+    return 0;
+  }
+  u_push(s, u_get(s, c, redo ? "history" : "redo"), source(s, c));
+  ZxValue remaining = u_array(s);
+  for (size_t i = 0; i + 1 < length; i++) {
+    u_push(s, remaining, u_at(s, history, i));
+  }
+  u_set(s, c, key, remaining);
+  u_set(s, c, "blocks", parse_document(s, c, u_at(s, history, length - 1)));
+  u_set(s, c, "typingSet", zx_boolean(0));
+  emit(s, c);
+  focus_block(s, c, 0, 0);
+  return 1;
+}
+
+static size_t offset(UiScope *s, ZxValue c, const char *key, ZxValue text) {
+  double value = u_num(s, c, key);
+  size_t position = (size_t)fmax(0, fmin(value, u_length(text)));
+  if (position > 0 && position < u_length(text) &&
+      text.heap->text[position] >= 0xdc00 && text.heap->text[position] <= 0xdfff &&
+      text.heap->text[position - 1] >= 0xd800 &&
+      text.heap->text[position - 1] <= 0xdbff) {
+    position--;
+  }
+  return position;
+}
+
+static int insert_inline(UiScope *s, ZxValue c, size_t active, ZxValue b,
+                         ZxValue markdown) {
+  ZxValue text = u_get(s, b, "text"), kind = u_get(s, b, "kind");
+  size_t anchor = offset(s, c, "anchor", text), caret = offset(s, c, "caret", text);
+  size_t start = anchor < caret ? anchor : caret, end = anchor < caret ? caret : anchor;
+  ZxValue fragment = u_is(kind, "literal") || u_is(kind, "code")
+                         ? block(s, "paragraph", markdown)
+                         : u_at(s, parse(s, markdown, 1, 0, u_get(s, c, "parser")), 0);
+  ZxValue inserted = u_get(s, fragment, "text");
+  if (!u_length(inserted) && start == end) {
+    return 0;
+  }
+  checkpoint(s, c);
+  ZxValue parts[] = {segment(s, b, 0, start), fragment,
+                     segment(s, b, end, u_length(text))};
+  ZxValue next = u_text(s, ""), marks = u_array(s), links = u_array(s);
+  for (size_t i = 0; i < sizeof parts / sizeof parts[0]; i++) {
+    ZxValue part = u_get(s, parts[i], "text");
+    ZxValue part_marks = u_get(s, parts[i], "marks");
+    ZxValue part_links = u_get(s, parts[i], "links");
+    next = join(s, next, part);
+    for (size_t j = 0; j < u_length(part); j++) {
+      u_push(s, marks, u_at(s, part_marks, j));
+      u_push(s, links, u_at(s, part_links, j));
+    }
+  }
+  u_set(s, b, "text", next);
+  u_set(s, b, "marks", marks);
+  u_set(s, b, "links", links);
+  u_set(s, b, "dirty", zx_boolean(1));
+  emit(s, c);
+  focus_block(s, c, active, start + u_length(inserted));
+  return 1;
+}
+
+static int insert_block(UiScope *s, ZxValue c, ZxValue blocks, size_t active, ZxValue b,
+                        ZxValue markdown) {
+  ZxValue text = u_get(s, b, "text"), next = u_array(s);
+  size_t length = u_length(text), caret = offset(s, c, "caret", text);
+  int code = u_is(u_get(s, b, "kind"), "code");
+  if (code) {
+    caret = length;
+  }
+  checkpoint(s, c);
+  for (size_t i = 0; i < active; i++) {
+    u_push(s, next, u_at(s, blocks, i));
+  }
+  if (caret || (!length && u_length(serialize_block(s, b)))) {
+    u_push(s, next, caret == length ? b : segment(s, b, 0, caret));
+  }
+  u_push(s, next, u_at(s, parse_document(s, c, markdown), 0));
+  size_t following = u_length(next);
+  if (caret < length) {
+    u_push(s, next, caret == 0 ? b : segment(s, b, caret, length));
+  } else if (active + 1 == u_length(blocks)) {
+    u_push(s, next, block(s, "paragraph", u_text(s, "")));
+  }
+  for (size_t i = active + 1; i < u_length(blocks); i++) {
+    u_push(s, next, u_at(s, blocks, i));
+  }
+  u_set(s, c, "blocks", next);
+  emit(s, c);
+  focus_block(s, c, following, 0);
+  return 1;
+}
+
 static UI_NATIVE(event) {
   UI_SCOPE;
   UI_CONTEXT;
@@ -465,7 +615,15 @@ static UI_NATIVE(event) {
     u_set(s, context, "typingSet", zx_boolean(0));
     UI_RETURN(zx_void());
   }
+  if (zx_truth(u_read(s, props, "readOnly"))) {
+    UI_RETURN(zx_boolean(0));
+  }
+  if (op == RE_ACTIVATE) {
+    focus_block(s, context, (size_t)index, 0);
+    UI_RETURN(zx_void());
+  }
   if (op == RE_INPUT) {
+    u_number(s, context, "active", active);
     checkpoint(s, context);
     ZxValue next = args[0];
     if (zx_truth(u_get(s, props, "singleLine"))) {
@@ -567,21 +725,7 @@ static UI_NATIVE(event) {
     }
   }
   if (op == RE_UNDO) {
-    ZxValue history = u_get(s, context, index ? "redo" : "history");
-    if (u_length(history)) {
-      ZxValue other = u_get(s, context, index ? "history" : "redo");
-      u_push(s, other, source(s, context));
-      ZxValue prior = u_at(s, history, u_length(history) - 1), remaining = u_array(s);
-      for (size_t i = 0; i + 1 < u_length(history); i++) {
-        u_push(s, remaining, u_at(s, history, i));
-      }
-      u_set(s, context, index ? "redo" : "history", remaining);
-      u_set(s, context, "blocks",
-            parse(s, prior, zx_truth(u_get(s, props, "singleLine")),
-                  u_get(s, context, "parser")));
-      emit(s, context);
-      focus_block(s, context, 0, 0);
-    }
+    restore_history(s, context, index);
     UI_RETURN(zx_boolean(1));
   }
   checkpoint(s, context);
@@ -675,25 +819,9 @@ static ZxValue formatted(UiScope *s, ZxValue b) {
   return nodes;
 }
 
-static ZxValue render(UiScope *s, ZxValue c) {
-  ZxValue props = u_get(s, c, "props"), external = u_read(s, props, "value");
-  if (!equal(external, u_get(s, c, "source"))) {
-    u_set(s, c, "source", external);
-    u_set(s, c, "blocks",
-          parse(s, external, zx_truth(u_get(s, props, "singleLine")),
-                u_get(s, c, "parser")));
-    u_number(s, c, "active", 0);
-    u_number(s, c, "anchor", 0);
-    u_number(s, c, "caret", 0);
-    u_set(s, c, "history", u_array(s));
-    u_set(s, c, "redo", u_array(s));
-  }
-  ZxValue children = u_array(s), tools = u_array(s), blocks = u_get(s, c, "blocks"),
-          rows = u_array(s);
-  size_t active = (size_t)u_num(s, c, "active");
-  if (active >= u_length(blocks)) {
-    active = 0;
-  }
+static ZxValue render_toolbar(UiScope *s, ZxValue c, ZxValue props, ZxValue blocks,
+                              size_t active, int read_only) {
+  ZxValue tools = u_array(s);
   ZxValue current = u_at(s, blocks, active), marks = u_get(s, current, "marks");
   size_t from = (size_t)u_num(s, c, "anchor"), end = (size_t)u_num(s, c, "caret");
   int pressed = zx_truth(u_get(s, c, "typingSet")) ? (int)u_num(s, c, "typing")
@@ -711,6 +839,7 @@ static ZxValue render(UiScope *s, ZxValue c) {
     ZxValue button = u_node(s, "button", "", u_text(s, labels[i]));
     u_attr(s, button, "onClick", u_bind(s, event, c, RE_MARK, bits[i]));
     u_attr(s, button, "aria-label", u_text(s, labels[i]));
+    u_attr(s, button, "disabled", zx_boolean(read_only));
     u_attr(s, button, "aria-pressed", u_text(s, pressed & bits[i] ? "true" : "false"));
     u_attr(s, button, "id", u_suffix(s, u_get(s, props, "id"), labels[i]));
     u_push(s, tools, button);
@@ -722,6 +851,7 @@ static ZxValue render(UiScope *s, ZxValue c) {
       ZxValue button = u_node(s, "button", "", u_text(s, labels[i]));
       u_attr(s, button, "onClick", u_bind(s, event, c, RE_KIND, i));
       u_attr(s, button, "aria-label", u_text(s, labels[i]));
+      u_attr(s, button, "disabled", zx_boolean(read_only));
       u_attr(s, button, "id", u_suffix(s, u_get(s, props, "id"), labels[i]));
       u_push(s, tools, button);
     }
@@ -730,14 +860,45 @@ static ZxValue render(UiScope *s, ZxValue c) {
   u_attr(s, toolbar, "role", u_text(s, "toolbar"));
   u_attr(s, toolbar, "aria-label",
          u_suffix(s, u_get(s, props, "label"), " formatting"));
-  u_push(s, children, toolbar);
+  return toolbar;
+}
+
+static ZxValue render(UiScope *s, ZxValue c) {
+  sync_editor(s, c);
+  ZxValue props = u_get(s, c, "props"), blocks = u_get(s, c, "blocks");
+  ZxValue children = u_array(s), rows = u_array(s);
+  ZxValue toolbar = u_read(s, props, "toolbar"),
+          custom = u_get(s, props, "renderBlock");
+  int read_only = zx_truth(u_read(s, props, "readOnly"));
+  int fill = zx_truth(u_read(s, props, "fill"));
+  size_t active = (size_t)u_num(s, c, "active");
+  if (active >= u_length(blocks)) {
+    active = 0;
+  }
+  if (toolbar.type == ZX_VOID || zx_truth(toolbar)) {
+    u_push(s, children, render_toolbar(s, c, props, blocks, active, read_only));
+  }
   for (size_t i = 0; i < u_length(blocks); i++) {
     ZxValue b = u_at(s, blocks, i), kind = u_get(s, b, "kind"),
             text = u_get(s, b, "text"), row = u_array(s);
+    ZxValue preview =
+        custom.type == ZX_FUNCTION
+            ? u_call(s, custom, (ZxValue[]){serialize_block(s, b), zx_number(i)}, 2)
+            : zx_void();
+    if (zx_truth(preview) && (read_only || i != active)) {
+      ZxValue wrapper =
+          u_node(s, read_only ? "div" : "button", "ziran-rich-preview", preview);
+      if (!read_only) {
+        u_attr(s, wrapper, "onClick", u_bind(s, event, c, RE_ACTIVATE, (int)i));
+      }
+      u_push(s, rows, wrapper);
+      continue;
+    }
     if (u_is(kind, "check")) {
       ZxValue check = u_node(s, "input", "ziran-rich-check", zx_void());
       u_attr(s, check, "type", u_text(s, "checkbox"));
       u_attr(s, check, "checked", u_get(s, b, "checked"));
+      u_attr(s, check, "disabled", zx_boolean(read_only));
       u_attr(s, check, "aria-label", u_suffix(s, text, " completed"));
       u_attr(s, check, "id", u_suffix(s, input_id(s, c, i), "-check"));
       u_attr(s, check, "onChange", u_bind(s, event, c, RE_CHECK, (int)i));
@@ -756,6 +917,7 @@ static ZxValue render(UiScope *s, ZxValue c) {
     u_attr(s, input, "id", input_id(s, c, i));
     u_attr(s, input, "value", text);
     u_attr(s, input, "richText", zx_boolean(1));
+    u_attr(s, input, "readOnly", zx_boolean(read_only));
     u_attr(s, input, "aria-label", u_get(s, props, "label"));
     u_attr(s, input, "placeholder", u_get(s, props, "placeholder"));
     size_t line_count = 1;
@@ -771,15 +933,24 @@ static ZxValue render(UiScope *s, ZxValue c) {
     size_t wraps = width > 40 ? (size_t)(u_length(text) * 9 / (width - 40)) : 0;
     double row_height = u_is(kind, "heading") ? 32 : 26;
     double height = fmin(320, (line_count + wraps) * row_height + 8);
-    u_attr(s, input, "style", u_pixels(s, "height:", height, "px"));
+    int last = fill && i + 1 == u_length(blocks) && !zx_truth(preview);
+    u_attr(s, input, "style",
+           u_pixels(s, last ? "min-height:" : "height:", height, "px"));
     u_attr(s, input, "onInput", u_bind(s, event, c, RE_INPUT, (int)i));
     u_attr(s, input, "onSelectionChange", u_bind(s, event, c, RE_SELECT, (int)i));
     u_attr(s, input, "onKeyDown", u_bind(s, event, c, RE_KEY, (int)i));
     u_push(s, row, input);
-    u_push(s, rows, u_node(s, "div", "ziran-rich-row", row));
+    u_push(s, rows,
+           u_node(s, "div",
+                  last ? "ziran-rich-row ziran-rich-last-row" : "ziran-rich-row", row));
+    if (zx_truth(preview)) {
+      u_push(s, rows, u_node(s, "div", "ziran-rich-preview", preview));
+    }
   }
   u_push(s, children, u_node(s, "div", "ziran-rich-blocks", rows));
-  return u_node(s, "div", "ziran-rich-editor", children);
+  return u_node(s, "div",
+                fill ? "ziran-rich-editor ziran-rich-fill" : "ziran-rich-editor",
+                children);
 }
 
 static ZxValue editor_state(UiScope *s) {
@@ -796,6 +967,48 @@ static UI_NATIVE(rich_editor_state) {
   UI_RETURN(editor_state(s));
 }
 
+static UI_NATIVE(rich_editor_command) {
+  UI_SCOPE;
+  ZxValue c = args[0], props = u_get(s, c, "props"), command = args[1];
+  if (props.type != ZX_OBJECT || zx_truth(u_read(s, props, "readOnly"))) {
+    UI_RETURN(zx_boolean(0));
+  }
+  sync_editor(s, c);
+  if (u_is(command, "undo") || u_is(command, "redo")) {
+    UI_RETURN(zx_boolean(restore_history(s, c, u_is(command, "redo"))));
+  }
+  ZxValue markdown = count > 2 ? args[2] : zx_void();
+  if (markdown.type != ZX_STRING || !u_length(markdown)) {
+    UI_RETURN(zx_boolean(0));
+  }
+  for (size_t i = 0; i < u_length(markdown); i++) {
+    if (markdown.heap->text[i] == '\n' || markdown.heap->text[i] == '\r') {
+      UI_RETURN(zx_boolean(0));
+    }
+  }
+  ZxValue blocks = u_get(s, c, "blocks");
+  size_t active = (size_t)u_num(s, c, "active");
+  if (active >= u_length(blocks)) {
+    active = 0;
+  }
+  ZxValue b = u_at(s, blocks, active);
+  if (u_is(command, "insert")) {
+    UI_RETURN(zx_boolean(insert_inline(s, c, active, b, markdown)));
+  }
+  if (u_is(command, "insertBlock") && !zx_truth(u_read(s, props, "singleLine"))) {
+    UI_RETURN(zx_boolean(insert_block(s, c, blocks, active, b, markdown)));
+  }
+  UI_RETURN(zx_boolean(0));
+}
+
+static UI_NATIVE(rich_editor_history) {
+  UI_SCOPE;
+  ZxValue result = u_object(s);
+  u_set(s, result, "canUndo", zx_boolean(u_length(u_get(s, args[0], "history")) != 0));
+  u_set(s, result, "canRedo", zx_boolean(u_length(u_get(s, args[0], "redo")) != 0));
+  UI_RETURN(result);
+}
+
 static UI_NATIVE(rich_editor) {
   UI_SCOPE;
   ZxValue c = u_read(s, args[0], "state");
@@ -810,4 +1023,6 @@ static UI_NATIVE(rich_editor) {
 void ui_rich_editor_register(ZxRuntime *r) {
   zx_register_native(r, "ui.RichEditor", rich_editor);
   zx_register_native(r, "ui.richEditorState", rich_editor_state);
+  zx_register_native(r, "ui.richEditorCommand", rich_editor_command);
+  zx_register_native(r, "ui.richEditorHistory", rich_editor_history);
 }

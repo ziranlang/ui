@@ -11,6 +11,19 @@ export interface RichEditorState {
 /** Retain this state outside reactive child expressions. */
 export const richEditorState: () => RichEditorState = native("ui.richEditorState");
 
+export type RichEditorCommand = "undo" | "redo" | "insert" | "insertBlock";
+
+export const richEditorCommand: (
+  state: RichEditorState,
+  command: RichEditorCommand,
+  markdown?: string
+) => boolean = native("ui.richEditorCommand");
+
+export const richEditorHistory: (state: RichEditorState) => {
+  canUndo: boolean;
+  canRedo: boolean;
+} = native("ui.richEditorHistory");
+
 export interface RichEditorProps {
   state?: () => RichEditorState;
   id: string;
@@ -18,6 +31,10 @@ export interface RichEditorProps {
   onInput: (markdown: string) => void;
   label: string;
   singleLine?: boolean;
+  toolbar?: boolean;
+  fill?: boolean;
+  readOnly?: boolean;
+  renderBlock?: (markdown: string, index: number) => Element | undefined;
   placeholder?: string;
   onSubmit?: () => void;
 }

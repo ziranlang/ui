@@ -312,3 +312,16 @@ Formatted child spans must flatten to the field value. Linux uses the same
 styled runs for painting, selection and caret measurement; Android applies
 native text spans; the browser uses contenteditable spans. Selection offsets
 remain UTF-16 code units on every host.
+
+Set `toolbar={false}` to provide external controls and `readOnly={true}` to
+allow selection without edits. Set `fill={true}` to stretch the editor and
+its final editable row inside a column with available space.
+`richEditorHistory(state)` reads `canUndo` and
+`canRedo`. Use `richEditorCommand` with `"undo"` or `"redo"` to move through
+history. The `"insert"` command replaces the current selection with one line
+of inline Markdown. The `"insertBlock"` command puts one Markdown line at
+the caret as its own block. Commands report whether they changed the document
+and deliver the Markdown through `onInput`.
+
+`renderBlock(markdown, index)` can supply a preview for a block. Selecting a
+preview in an editable document exposes the block's source.
