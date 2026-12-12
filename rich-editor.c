@@ -1193,6 +1193,8 @@ static zx_value render(zx_value c) {
   if (u_is_undefined(toolbar) || zxv_truth(toolbar)) {
     u_push(children, render_toolbar(c, props, blocks, active, read_only));
   }
+  zx_value box = zxv_bounds(u_get(props, "id"));
+  double width = zxv_truth(box) ? u_num(box, "width") : 600;
   for (size_t i = 0; i < u_length(blocks); i++) {
     zx_value b = u_at(blocks, i), kind = u_get(b, "kind"), text = u_get(b, "text"),
              row = zxv_array();
@@ -1228,9 +1230,8 @@ static zx_value render(zx_value c) {
     }
     const char *class_name = u_is(kind, "heading")
                                  ? "ziran-rich-field ziran-rich-heading"
-                             : u_is(kind, "code")  ? "ziran-rich-field ziran-rich-code"
-                             : u_is(kind, "quote") ? "ziran-rich-field ziran-rich-quote"
-                                                   : "ziran-rich-field";
+                             : u_is(kind, "code") ? "ziran-rich-field ziran-rich-code"
+                                                  : "ziran-rich-field";
     text = u_get(view, "text");
     zx_value input = u_node("textarea", class_name, revealing ? text : formatted(b));
     u_attr(input, "id", input_id(c, i));
@@ -1249,11 +1250,17 @@ static zx_value render(zx_value c) {
     }
     /* Grow wrapped blocks from the actual field width, using conservative rows.
      * The native input scrolls if a paragraph exceeds the visible editor. */
-    zx_value box = zxv_bounds(u_get(props, "id"));
-    double width = zxv_truth(box) ? u_num(box, "width") : 600;
     size_t wraps = width > 40 ? (size_t)(u_length(text) * 9 / (width - 40)) : 0;
     double row_height = u_is(kind, "heading") ? 32 : 26;
     double height = u_min(320, (line_count + wraps) * row_height + 8);
+    if (u_is(kind, "quote")) {
+      // The final field fills the blank writing area. Keep the rule alongside
+      // the quoted text without reducing the field's touch target.
+      zx_value rule = u_node("span", "ziran-rich-quote", zxv_undefined());
+      u_attr(rule, "aria-hidden", zxv_boolean(1));
+      u_attr(rule, "style", u_pixels("height:", height, "px;"));
+      u_push(row, rule);
+    }
     int last = fill && i + 1 == u_length(blocks) && !zxv_truth(preview);
     zx_value style = u_pixels(last ? "min-height:" : "height:", height, "px;");
     if (u_is(kind, "heading")) {
