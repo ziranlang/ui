@@ -86,6 +86,21 @@
 .ziran-rich-field:focus-visible {
   outline: 1px solid var(--mui-primary-main, #1976d2);
 }
+/* A full-page document has one focus ring. Individual Markdown lines
+   keep their measured height even inside a Material form. */
+.ziran-rich-editor.ziran-rich-fill:focus-within {
+  border-color: var(--mui-primary-main, #1976d2);
+}
+.ziran-rich-fill .ziran-rich-blocks {
+  gap: 0;
+}
+.ziran-rich-fill .ziran-rich-row .ziran-rich-field {
+  min-height: 0;
+}
+.ziran-rich-fill .ziran-rich-row .ziran-rich-field:focus {
+  border: 0;
+  outline: none;
+}
 .ziran-rich-heading {
   font-size: 22px;
   font-weight: 700;
