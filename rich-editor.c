@@ -343,7 +343,7 @@ static zx_value serialize_block(zx_value b) {
   } else if (u_is(kind, "bullet")) {
     out = zxv_string("- ");
   } else if (u_is(kind, "ordered")) {
-    out = zxv_string("1. ");
+    out = u_suffix(u_get(b, "marker"), " ");
   } else if (u_is(kind, "quote")) {
     out = zxv_string("> ");
   }
@@ -442,6 +442,26 @@ static void emit(zx_value c) {
   zxv_call1(u_get(u_get(c, "props"), "onInput"), text);
 }
 
+static size_t source_position(zx_value c, zx_value b, size_t pos);
+
+static zx_value snapshot(zx_value c) {
+  zx_value save = zxv_object(), blocks = u_get(c, "blocks");
+  size_t active = (size_t)u_num(c, "active"), caret = (size_t)u_num(c, "caret");
+  if (active >= u_length(blocks)) {
+    active = 0;
+  }
+  zx_value b = u_at(blocks, active);
+  if (zxv_is_array(u_get(b, "syntax"))) {
+    caret = source_position(c, b, caret);
+  }
+  // The last emitted source is immutable. Reuse it instead of serializing
+  // the entire journal entry a second time on every keystroke.
+  u_set(save, "source", u_get(c, "source"));
+  u_number(save, "active", active);
+  u_number(save, "caret", caret);
+  return save;
+}
+
 static void checkpoint(zx_value c) {
   zx_value history = u_get(c, "history");
   zx_value retained = zxv_array();
@@ -449,7 +469,7 @@ static void checkpoint(zx_value c) {
   for (size_t i = from; i < u_length(history); i++) {
     u_push(retained, u_at(history, i));
   }
-  u_push(retained, source(c));
+  u_push(retained, snapshot(c));
   u_set(c, "history", retained);
   u_set(c, "redo", zxv_array());
 }
@@ -472,6 +492,7 @@ static zx_value segment(zx_value b, size_t from, size_t end) {
   zx_value result = block("paragraph", slice(u_get(b, "text"), from, end));
   u_set(result, "kind", u_get(b, "kind"));
   u_set(result, "level", u_get(b, "level"));
+  u_set(result, "marker", u_get(b, "marker"));
   u_set(result, "checked", u_get(b, "checked"));
   zx_value marks = zxv_array(), links = zxv_array();
   for (size_t i = from; i < end; i++) {
@@ -646,7 +667,63 @@ static void replace_source(zx_value c, size_t index, zx_value b, size_t start,
   emit(c);
   if (line || !equal(native_text, u_get(presented(c, current), "text"))) {
     focus_block(c, index + line, caret);
+  } else {
+    u_number(c, "anchor", caret);
+    u_number(c, "caret", caret);
   }
+}
+
+// Selections in a revealed expression include its Markdown delimiters.
+// Structural and toolbar operations work in the parsed text coordinate space.
+static size_t styled_offset(zx_value c, zx_value b, size_t pos) {
+  if (!zxv_equal(presented(c, b), b)) {
+    pos = plain_position(b, source_position(c, b, pos));
+  }
+  return (size_t)u_min(pos, u_length(u_get(b, "text")));
+}
+
+static void split_block(zx_value c, zx_value b, size_t active, size_t anchor,
+                        size_t caret) {
+  zx_value text = u_get(b, "text"), kind = u_get(b, "kind"),
+           blocks = u_get(c, "blocks");
+  size_t from = styled_offset(c, b, anchor < caret ? anchor : caret);
+  size_t end = styled_offset(c, b, anchor < caret ? caret : anchor);
+  u_set(c, "presentation", zxv_undefined());
+  u_set(c, "typingSet", zxv_boolean(0));
+  if (!u_length(text) && !u_is(kind, "paragraph")) {
+    u_set(b, "kind", zxv_string("paragraph"));
+    u_set(b, "dirty", zxv_boolean(1));
+    emit(c);
+    focus_block(c, active, 0);
+    return;
+  }
+  zx_value tail = segment(b, end, u_length(text));
+  if (u_is(kind, "heading")) {
+    u_set(tail, "kind", zxv_string("paragraph"));
+  } else if (u_is(kind, "check")) {
+    u_set(tail, "checked", zxv_boolean(0));
+  } else if (u_is(kind, "ordered")) {
+    zx_value marker = u_get(b, "marker");
+    int number = 0;
+    for (size_t j = 0; j + 1 < u_length(marker); j++) {
+      number = number * 10 + (int)u_code(marker, j) - '0';
+    }
+    u_set(tail, "marker",
+          u_pixels("", number + 1,
+                   u_code(marker, u_length(marker) - 1) == ')' ? ")" : "."));
+  }
+  zx_value next = zxv_array();
+  for (size_t i = 0; i < u_length(blocks); i++) {
+    if (i == active) {
+      u_push(next, segment(b, 0, from));
+      u_push(next, tail);
+    } else {
+      u_push(next, u_at(blocks, i));
+    }
+  }
+  u_set(c, "blocks", next);
+  emit(c);
+  focus_block(c, active + 1, 0);
 }
 
 static void replace_text(zx_value c, zx_value b, zx_value next) {
@@ -660,10 +737,27 @@ static void replace_text(zx_value c, zx_value b, zx_value next) {
          u_code(old, a - suffix - 1) == u_code(next, z - suffix - 1)) {
     suffix++;
   }
-  if (zxv_is_array(u_get(b, "syntax"))) {
+  if (z - prefix - suffix == 1 && u_code(next, prefix) == '\n' &&
+      !u_is(u_get(b, "kind"), "code") &&
+      !zxv_truth(u_read(u_get(c, "props"), "singleLine"))) {
+    split_block(c, b, (size_t)u_num(c, "active"), prefix, a - suffix);
+    return;
+  }
+  if (zxv_is_array(u_get(b, "syntax")) && !zxv_truth(u_get(c, "typingSet"))) {
     replace_source(c, (size_t)u_num(c, "active"), b, prefix, a - suffix,
                    slice(next, prefix, z - suffix), next);
     return;
+  }
+  if (!zxv_equal(presented(c, b), b)) {
+    zx_value plain = u_get(b, "text"), inserted = slice(next, prefix, z - suffix);
+    size_t from = styled_offset(c, b, prefix), end = styled_offset(c, b, a - suffix);
+    next =
+        join(join(slice(plain, 0, from), inserted), slice(plain, end, u_length(plain)));
+    a = u_length(plain);
+    z = u_length(next);
+    prefix = from;
+    suffix = a - end;
+    u_set(c, "presentation", zxv_undefined());
   }
   zx_value updated = zxv_array(), hrefs = zxv_array();
   int mark = (int)u_num(c, "typing");
@@ -680,6 +774,9 @@ static void replace_text(zx_value c, zx_value b, zx_value next) {
   u_set(b, "links", hrefs);
   u_set(b, "dirty", zxv_boolean(1));
   emit(c);
+  if (zxv_truth(u_get(c, "typingSet"))) {
+    focus_block(c, (size_t)u_num(c, "active"), z - suffix);
+  }
 }
 
 static void sync_editor(zx_value c) {
@@ -705,17 +802,26 @@ static int restore_history(zx_value c, int redo) {
   if (!length) {
     return 0;
   }
-  u_push(u_get(c, redo ? "history" : "redo"), source(c));
+  u_push(u_get(c, redo ? "history" : "redo"), snapshot(c));
   zx_value remaining = zxv_array();
   for (size_t i = 0; i + 1 < length; i++) {
     u_push(remaining, u_at(history, i));
   }
   u_set(c, key, remaining);
   u_set(c, "presentation", zxv_undefined());
-  u_set(c, "blocks", parse_document(c, u_at(history, length - 1)));
+  zx_value save = u_at(history, length - 1);
+  zx_value blocks = parse_document(c, u_get(save, "source"));
+  size_t active = (size_t)u_min(u_num(save, "active"), u_length(blocks) - 1);
+  zx_value b = u_at(blocks, active);
+  size_t caret = (size_t)u_num(save, "caret");
+  u_set(c, "blocks", blocks);
   u_set(c, "typingSet", zxv_boolean(0));
+  if (zxv_is_array(u_get(b, "syntax"))) {
+    caret = reveal(c, b, caret);
+  }
   emit(c);
-  focus_block(c, 0, 0);
+  focus_block(c, active,
+              (size_t)u_min(caret, u_length(u_get(presented(c, b), "text"))));
   return 1;
 }
 
@@ -821,6 +927,14 @@ static zx_value event(zx_value capture, zx_value arguments) {
   }
   zx_value b = u_at(blocks, active), text = u_get(b, "text");
   if (op == RE_SELECT) {
+    zx_value selection = u_at(arguments, 0);
+    // Native focus restoration echoes the caret. Keep a pending toolbar
+    // mark until the user actually moves away from the typing position.
+    if (zxv_truth(u_get(context, "typingSet")) && active == u_num(context, "active") &&
+        u_num(selection, "anchor") == u_num(context, "anchor") &&
+        u_num(selection, "caret") == u_num(context, "caret")) {
+      return zxv_undefined();
+    }
     u_number(context, "active", active);
     u_set(context, "anchor", u_get(u_at(arguments, 0), "anchor"));
     u_set(context, "caret", u_get(u_at(arguments, 0), "caret"));
@@ -846,6 +960,9 @@ static zx_value event(zx_value capture, zx_value arguments) {
     return zxv_undefined();
   }
   if (op == RE_INPUT) {
+    if (active != u_num(context, "active")) {
+      u_set(context, "typingSet", zxv_boolean(0));
+    }
     u_number(context, "active", active);
     checkpoint(context);
     zx_value next = u_at(arguments, 0);
@@ -874,39 +991,29 @@ static zx_value event(zx_value capture, zx_value arguments) {
       return zxv_boolean(1);
     } else if (u_is(key, "Enter") && !shift && !u_is(u_get(b, "kind"), "code")) {
       checkpoint(context);
-      size_t from = (size_t)u_num(context, "anchor"),
-             end = (size_t)u_num(context, "caret");
-      if (zxv_is_array(u_get(b, "syntax")) && u_is(u_get(b, "kind"), "paragraph")) {
-        replace_source(context, active, b, from, end, zxv_string("\n"),
-                       zxv_undefined());
-        return zxv_boolean(1);
-      }
-      if (!u_length(text) && !u_is(u_get(b, "kind"), "paragraph")) {
-        u_set(b, "kind", zxv_string("paragraph"));
-        u_set(b, "dirty", zxv_boolean(1));
-        emit(context);
-        return zxv_boolean(1);
-      }
-      zx_value next = zxv_array();
-      for (size_t i = 0; i < u_length(blocks); i++) {
-        if (i == active) {
-          u_push(next, segment(b, 0, from));
-          zx_value tail = segment(b, end, u_length(text));
-          if (u_is(u_get(tail, "kind"), "heading")) {
-            u_set(tail, "kind", zxv_string("paragraph"));
-          }
-          u_push(next, tail);
-        } else {
-          u_push(next, u_at(blocks, i));
-        }
-      }
-      u_set(context, "blocks", next);
-      emit(context);
-      focus_block(context, active + 1, 0);
+      split_block(context, b, active, (size_t)u_num(context, "anchor"),
+                  (size_t)u_num(context, "caret"));
       return zxv_boolean(1);
-    } else if (u_is(key, "Backspace") && active > 0 && u_num(context, "anchor") == 0 &&
-               u_num(context, "caret") == 0) {
+    } else if (u_is(key, "Backspace") && !u_num(context, "anchor") &&
+               !u_num(context, "caret") && !u_is(u_get(b, "kind"), "paragraph") &&
+               !u_is(u_get(b, "kind"), "literal")) {
       checkpoint(context);
+      u_set(b, "kind", zxv_string("paragraph"));
+      u_set(b, "dirty", zxv_boolean(1));
+      emit(context);
+      focus_block(context, active, 0);
+      return zxv_boolean(1);
+    } else if (u_num(context, "anchor") == u_num(context, "caret") &&
+               ((u_is(key, "Backspace") && active && u_num(context, "caret") == 0) ||
+                (u_is(key, "Delete") && active + 1 < u_length(blocks) &&
+                 u_num(context, "caret") ==
+                     u_length(u_get(presented(context, b), "text"))))) {
+      checkpoint(context);
+      if (u_is(key, "Delete")) {
+        b = u_at(blocks, ++active);
+        text = u_get(b, "text");
+      }
+      u_set(context, "presentation", zxv_undefined());
       zx_value previous = u_at(blocks, active - 1), old = u_get(previous, "text");
       size_t position = u_length(old);
       u_set(previous, "text", join(old, text));
@@ -926,10 +1033,15 @@ static zx_value event(zx_value capture, zx_value arguments) {
       emit(context);
       focus_block(context, active - 1, position);
       return zxv_boolean(1);
-    } else if ((u_is(key, "ArrowUp") && u_num(context, "caret") == 0 && active > 0) ||
-               (u_is(key, "ArrowDown") && u_num(context, "caret") == u_length(text) &&
-                active + 1 < u_length(blocks))) {
-      int up = u_is(key, "ArrowUp");
+    } else if (!shift && !ctrl && u_num(context, "anchor") == u_num(context, "caret") &&
+               (((u_is(key, "ArrowUp") || u_is(key, "ArrowLeft")) &&
+                 !u_num(context, "caret") && active) ||
+                ((u_is(key, "ArrowDown") || u_is(key, "ArrowRight")) &&
+                 u_num(context, "caret") ==
+                     u_length(u_get(presented(context, b), "text")) &&
+                 active + 1 < u_length(blocks)))) {
+      int up = u_is(key, "ArrowUp") || u_is(key, "ArrowLeft");
+      u_set(context, "presentation", zxv_undefined());
       size_t next = up ? active - 1 : active + 1;
       focus_block(context, next, up ? u_length(u_get(u_at(blocks, next), "text")) : 0);
       return zxv_boolean(1);
@@ -941,10 +1053,14 @@ static zx_value event(zx_value capture, zx_value arguments) {
     restore_history(context, index);
     return zxv_boolean(1);
   }
-  checkpoint(context);
+  if (op != RE_MARK || u_num(context, "anchor") != u_num(context, "caret")) {
+    checkpoint(context);
+  }
   if (op == RE_MARK) {
-    size_t from = (size_t)u_num(context, "anchor"),
-           end = (size_t)u_num(context, "caret");
+    size_t a = styled_offset(context, b, (size_t)u_num(context, "anchor"));
+    size_t z = styled_offset(context, b, (size_t)u_num(context, "caret"));
+    size_t from = a < z ? a : z, end = a < z ? z : a;
+    u_set(context, "presentation", zxv_undefined());
     zx_value marks = u_get(b, "marks");
     if (from == end) {
       int mark = zxv_truth(u_get(context, "typingSet")) ? (int)u_num(context, "typing")
@@ -964,18 +1080,26 @@ static zx_value event(zx_value capture, zx_value arguments) {
       u_set(b, "dirty", zxv_boolean(1));
       emit(context);
     }
-    /* Toolbar clicks must preserve the formatting range, not select all. */
-    if (!keyboard) {
+    /* Return focus to the text after a toolbar click. */
+    if (!keyboard || from == end) {
       focus_block(context, active, end);
     }
   } else if (op == RE_KIND) {
-    static const char *names[] = {"paragraph", "heading", "bullet",
-                                  "check",     "quote",   "code"};
-    u_set(b, "kind", zxv_string(names[index]));
+    static const char *names[] = {"paragraph", "heading", "bullet", "check",
+                                  "quote",     "code",    "ordered"};
+    size_t caret = styled_offset(context, b, (size_t)u_num(context, "caret"));
+    u_set(context, "typingSet", zxv_boolean(0));
+    u_set(context, "presentation", zxv_undefined());
+    u_set(
+        b, "kind",
+        zxv_string(u_is(u_get(b, "kind"), names[index]) ? "paragraph" : names[index]));
+    if (index == 6) {
+      u_set(b, "marker", zxv_string("1."));
+    }
     u_number(b, "level", 2);
     u_set(b, "dirty", zxv_boolean(1));
     emit(context);
-    focus_block(context, active, u_length(text));
+    focus_block(context, active, caret);
   } else if (op == RE_CHECK) {
     u_set(b, "checked", zxv_boolean(!zxv_truth(u_get(b, "checked"))));
     u_set(b, "dirty", zxv_boolean(1));
@@ -1035,7 +1159,10 @@ static zx_value render_toolbar(zx_value c, zx_value props, zx_value blocks,
                                size_t active, int read_only) {
   zx_value tools = zxv_array();
   zx_value current = u_at(blocks, active), marks = u_get(current, "marks");
-  size_t from = (size_t)u_num(c, "anchor"), end = (size_t)u_num(c, "caret");
+  int compact = u_is(u_read(props, "toolbar"), "compact");
+  size_t a = styled_offset(c, current, (size_t)u_num(c, "anchor"));
+  size_t z = styled_offset(c, current, (size_t)u_num(c, "caret"));
+  size_t from = a < z ? a : z, end = a < z ? z : a;
   int pressed = zxv_truth(u_get(c, "typingSet"))  ? (int)u_num(c, "typing")
                 : from && from <= u_length(marks) ? (int)u_at_number(marks, from - 1)
                                                   : 0;
@@ -1046,9 +1173,16 @@ static zx_value render_toolbar(zx_value c, zx_value props, zx_value blocks,
     }
   }
   static const char *labels[] = {"Bold", "Italic", "Code", "Strike"};
+  static const char *icons[] = {"B", "I", "</>", "S"};
+  static const char *styles[] = {"font-weight:700", "font-style:italic",
+                                 "font-family:monospace",
+                                 "text-decoration:line-through"};
   const int bits[] = {STRONG, EMPHASIS, CODE, STRIKE};
   for (int i = 0; i < 4; i++) {
-    zx_value button = u_node("button", "", zxv_string(labels[i]));
+    zx_value button = u_node("button", "", zxv_string(compact ? icons[i] : labels[i]));
+    if (compact) {
+      u_attr(button, "style", zxv_string(styles[i]));
+    }
     u_attr(button, "onClick", u_bind(event, c, RE_MARK, bits[i]));
     u_attr(button, "aria-label", zxv_string(labels[i]));
     u_attr(button, "disabled", zxv_boolean(read_only));
@@ -1057,10 +1191,19 @@ static zx_value render_toolbar(zx_value c, zx_value props, zx_value blocks,
     u_push(tools, button);
   }
   if (!zxv_truth(u_get(props, "singleLine"))) {
-    static const char *labels[] = {"Text",      "Heading", "Bullets",
-                                   "Checklist", "Quote",   "Code block"};
-    for (int i = 0; i < 6; i++) {
-      zx_value button = u_node("button", "", zxv_string(labels[i]));
+    static const char *labels[] = {"Text",  "Heading",    "Bullets",      "Checklist",
+                                   "Quote", "Code block", "Numbered list"};
+    static const char *symbols[] = {"", "H", "•", "☑", "❝", "", "1."};
+    static const char *kinds[] = {"paragraph", "heading", "bullet", "check",
+                                  "quote",     "code",    "ordered"};
+    for (int i = 0; i < 7; i++) {
+      if (compact && (i == 0 || i == 5)) {
+        continue;
+      }
+      zx_value button =
+          u_node("button", "", zxv_string(compact ? symbols[i] : labels[i]));
+      u_attr(button, "aria-pressed",
+             zxv_string(u_is(u_get(current, "kind"), kinds[i]) ? "true" : "false"));
       u_attr(button, "onClick", u_bind(event, c, RE_KIND, i));
       u_attr(button, "aria-label", zxv_string(labels[i]));
       u_attr(button, "disabled", zxv_boolean(read_only));
@@ -1068,7 +1211,9 @@ static zx_value render_toolbar(zx_value c, zx_value props, zx_value blocks,
       u_push(tools, button);
     }
   }
-  zx_value toolbar = u_node("div", "ziran-rich-toolbar", tools);
+  zx_value toolbar = u_node(
+      "div", compact ? "ziran-rich-toolbar ziran-rich-compact" : "ziran-rich-toolbar",
+      tools);
   u_attr(toolbar, "role", zxv_string("toolbar"));
   u_attr(toolbar, "aria-label", u_suffix(u_get(props, "label"), " formatting"));
   return toolbar;
@@ -1114,7 +1259,7 @@ static zx_value render(zx_value c) {
       u_push(row, check);
     } else if (u_is(kind, "bullet") || u_is(kind, "ordered")) {
       u_push(row, u_node("span", "ziran-rich-marker",
-                         zxv_string(u_is(kind, "ordered") ? "1." : "•")));
+                         u_is(kind, "ordered") ? u_get(b, "marker") : zxv_string("•")));
     }
     const char *class_name = u_is(kind, "heading")
                                  ? "ziran-rich-field ziran-rich-heading"
@@ -1129,7 +1274,9 @@ static zx_value render(zx_value c) {
     u_attr(input, "richText", zxv_boolean(1));
     u_attr(input, "readOnly", zxv_boolean(read_only));
     u_attr(input, "aria-label", u_get(props, "label"));
-    u_attr(input, "placeholder", u_get(props, "placeholder"));
+    if (i == 0 && u_length(blocks) == 1) {
+      u_attr(input, "placeholder", u_get(props, "placeholder"));
+    }
     size_t line_count = 1;
     for (size_t j = 0; j < u_length(text); j++) {
       if (u_code(text, j) == '\n') {
@@ -1144,7 +1291,16 @@ static zx_value render(zx_value c) {
     double row_height = u_is(kind, "heading") ? 32 : 26;
     double height = u_min(320, (line_count + wraps) * row_height + 8);
     int last = fill && i + 1 == u_length(blocks) && !zxv_truth(preview);
-    u_attr(input, "style", u_pixels(last ? "min-height:" : "height:", height, "px"));
+    zx_value style = u_pixels(last ? "min-height:" : "height:", height, "px;");
+    if (u_is(kind, "heading")) {
+      double level = u_num(b, "level");
+      style = join(style, u_pixels("font-size:",
+                                   level == 1   ? 26
+                                   : level == 2 ? 22
+                                                : 19,
+                                   "px;line-height:32px;"));
+    }
+    u_attr(input, "style", style);
     u_attr(input, "onInput", u_bind(event, c, RE_INPUT, (int)i));
     u_attr(input, "onSelectionChange", u_bind(event, c, RE_SELECT, (int)i));
     u_attr(input, "onKeyDown", u_bind(event, c, RE_KEY, (int)i));

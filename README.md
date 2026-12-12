@@ -292,7 +292,7 @@ in C with a thin typed entry, like the other UI components.
 ```tsx
 const editor = richEditorState();
 <RichEditor id="description" label="Description" state={()=>editor} value={()=>text.value}
-  onInput={(markdown)=>{text.value=markdown;}} />
+  toolbar="compact" revealMarkdown={true} onInput={(markdown)=>{text.value=markdown;}} />
 ```
 
 Create `richEditorState()` once outside reactive child expressions and pass it
@@ -304,10 +304,12 @@ around the expression at the caret. Moving outside it restores its formatting.
 Typing `**bold**` or inserting a timestamp preserves the Markdown in storage.
 
 The toolbar applies bold, italic, inline code and strikeout to the selected
-range, and changes paragraph blocks to headings, bullets, checklists, quotes
-or code blocks. Ctrl+B/Ctrl+I apply inline marks; Ctrl+Z/Ctrl+Y undo/redo.
-Enter splits a block and continues lists; Enter on an empty list item returns
-to a paragraph. Backspace at a block start joins the previous block. Checklist
+range. `toolbar="compact"` exposes the inline marks and common block styles
+in one row. Ctrl+B and Ctrl+I apply inline marks. Ctrl+Z and Ctrl+Y restore
+the entry and caret. Enter continues list numbering and starts a fresh,
+unchecked task in a checklist. Enter on an empty list item returns to a
+paragraph. Backspace at the start removes a block marker first. At a plain
+paragraph boundary, Backspace or Delete joins the adjacent text. Checklist
 checkboxes update the controlled Markdown value. Literal punctuation is
 escaped when a block is edited, and untouched blocks retain their original
 source, including line syntax. This is a block editor for the supported

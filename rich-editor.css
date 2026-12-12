@@ -34,11 +34,24 @@
   color: var(--mui-text, #17212b);
   font-size: 13px;
 }
+.ziran-rich-editor .ziran-rich-compact {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  padding: 2px;
+  gap: 0;
+}
+.ziran-rich-editor .ziran-rich-compact button {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  font-size: 16px;
+  padding: 0;
+}
 .ziran-rich-toolbar button:hover,
 .ziran-rich-toolbar button:focus-visible {
   background: var(--mui-hover, #e8edf2);
 }
-.ziran-rich-toolbar button[aria-pressed="true"] {
+.ziran-rich-editor .ziran-rich-toolbar button[aria-pressed="true"] {
   background: var(--mui-secondary-container, #f3e5f5);
   color: var(--mui-secondary-on-container, #4a148c);
 }
@@ -91,11 +104,11 @@
   font-weight: 700;
   line-height: 32px;
 }
-.ziran-rich-code {
+.ziran-rich-editor .ziran-rich-field.ziran-rich-code {
   font-family: monospace;
   background: var(--mui-surface-container, #f0f3f5);
 }
-.ziran-rich-quote {
+.ziran-rich-editor .ziran-rich-field.ziran-rich-quote {
   border-left: 3px solid var(--mui-outline, #8796a5);
   padding-left: 10px;
 }
