@@ -7,9 +7,12 @@
 #include <string.h>
 #include <ziran_value.h>
 
-static inline int u_is(zx_value value, const char *text) {
-  return zxv_equal(value, zxv_string(text));
-}
+/* Keep literal keys visible to the portable compiler. These single-use
+ * arguments lower to direct value instructions without creating C pointers. */
+#define u_is(value, text) zxv_equal((value), zxv_string(text))
+#define u_get(object, key) zxv_get((object), zxv_string(key))
+#define u_set(object, key, value) zxv_set((object), zxv_string(key), (value))
+#define u_at(array, index) zxv_get((array), zxv_number(index))
 
 static inline int u_is_undefined(zx_value value) {
   return zxv_equal(value, zxv_undefined());
@@ -34,23 +37,11 @@ static inline double u_value_number(zx_value value) {
   return zxv_equal(value, zxv_boolean(1));
 }
 
-static inline zx_value u_get(zx_value object, const char *key) {
-  return zxv_get(object, zxv_string(key));
-}
-
-static inline void u_set(zx_value object, const char *key, zx_value value) {
-  zxv_set(object, zxv_string(key), value);
-}
-
 static inline size_t u_length(zx_value value) {
   if (zxv_is_string(value) || zxv_is_array(value)) {
     return (size_t)zxv_length(value);
   }
   return 0;
-}
-
-static inline zx_value u_at(zx_value array, size_t index) {
-  return zxv_get(array, zxv_number(index));
 }
 
 static inline double u_at_number(zx_value array, size_t index) {
