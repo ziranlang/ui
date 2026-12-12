@@ -105,24 +105,46 @@ static inline zx_value u_pixels(const char *prefix, double number, const char *s
   return u_number_suffix(zxv_string(prefix), number, suffix);
 }
 
+/* Portable counterpart of zx_ui_element. Preserve a caller's child array,
+ * including nested arrays and lazy values, without flattening or evaluating it. */
+static inline zx_value u_element(zx_value tag, zx_value props, zx_value children) {
+  zx_value node = zxv_object();
+  u_set(node, "tag", tag);
+  u_set(node, "props", props);
+  u_set(node, "children", children);
+  return node;
+}
+
+static inline zx_value u_children(zx_value child) {
+  zx_value content = zxv_array();
+  if (!u_is_undefined(child)) {
+    u_push(content, child);
+  }
+  return content;
+}
+
 static inline zx_value u_node(const char *tag, const char *class_name,
                               zx_value children) {
-  zx_value node = zxv_object(), props = zxv_object(), content = zxv_array();
+  zx_value props = zxv_object();
   if (class_name[0]) {
     u_set(props, "className", zxv_string(class_name));
   }
-  if (!u_is_undefined(children)) {
-    u_push(content, children);
-  }
-  u_set(node, "tag", zxv_string(tag));
-  u_set(node, "props", props);
-  u_set(node, "children", content);
-  return node;
+  return u_element(zxv_string(tag), props, u_children(children));
 }
 
 static inline void u_attr(zx_value node, const char *key, zx_value value) {
   u_set(u_get(node, "props"), key, value);
 }
+
+/* Forward only the attributes a component accepts, including lazy bindings. */
+static inline void u_copy_attrs(zx_value node, zx_value props, const char **keys,
+                                size_t count) {
+  for (size_t i = 0; i < count; i++) {
+    u_attr(node, keys[i], u_get(props, keys[i]));
+  }
+}
+
+#define u_count(keys) (sizeof(keys) / sizeof((keys)[0]))
 
 static inline zx_value u_bind(zx_value (*function)(zx_value, zx_value),
                               zx_value context, int op, int index) {

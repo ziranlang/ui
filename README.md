@@ -5,6 +5,11 @@ TS/TSX entries expose the same API to applications on desktop and in the browser
 Components build ordinary elements with ZX values and capture state in ZX
 callbacks. Their styles remain CSS resources.
 
+`components.h` is the shared portable C builder. Use `u_node` with a class and
+an optional child, or `u_element` with an existing tag, props and child array.
+`u_copy_attrs(node, props, keys, u_count(keys))` forwards a local array of
+accepted property names without evaluating callback or binding values.
+
 The `ziran` UI host supplies layout measurements, focus, top layers,
 input and frame scheduling. Pure policies (`gridRows`, `rowWindow`,
 `scroll-motion`, `time-picker-state` and the animation clock) do not query or
