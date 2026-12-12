@@ -132,62 +132,61 @@ typedef struct {
   zx_value item, snapshot, previous, current;
 } RowMemo;
 
-static zx_value render_content(zx_value render, zx_value key, zx_value index,
-                               const RowMemo *memo, zx_value *token) {
-  if (!u_is_function(memo->item) || !zxv_is_string(key)) {
-    return zxv_call1(render, index);
-  }
-  zx_value entry = zxv_get(memo->previous, key), item;
-  if (u_is_function(memo->snapshot)) {
-    zx_value prior =
-        zxv_is_array(entry) && u_length(entry) == 4 ? u_at(entry, 1) : zxv_undefined();
-    item = zxv_call2(memo->snapshot, index, prior);
-  } else {
-    item = zxv_call1(memo->item, index);
-  }
-  if (!u_is_object(item)) {
-    return zxv_call1(render, index);
-  }
-  zx_value content;
-  if (zxv_is_array(entry) && u_length(entry) == 4 && zxv_equal(u_at(entry, 0), index) &&
-      zxv_equal(u_at(entry, 1), item) && zxv_equal(u_at(entry, 2), render)) {
-    content = u_at(entry, 3);
-  } else {
-    content = zxv_call1(render, index);
-    const zx_value fields[] = {index, item, render, content};
-    entry = u_array(fields, 4);
-  }
-  zxv_set(memo->current, key, entry);
-  if (u_is_function(memo->snapshot)) {
-    *token = entry;
-  }
-  return content;
-}
-
+/* Entries belong only to the current window. A changed leading gap needs a
+ * new spacer, but the body can still reuse its native region. */
 static void render_row(zx_value props, zx_value rows, size_t index, double offset,
                        double height, double *previous_end, const RowMemo *memo) {
-  zx_value children = zxv_array(), arg = zxv_number((double)index);
-  u_push(children, spacer(offset - *previous_end));
-  zx_value render = u_get(props, "render"), key, content, token = zxv_undefined();
-  if (u_is_function(memo->item)) {
-    zx_value key_fn = u_get(props, "rowKey");
-    key = zxv_truth(key_fn) ? zxv_call1(key_fn, arg) : u_pixels("row-", index, "");
-    content = render_content(render, key, arg, memo, &token);
-  } else {
+  double gap = offset - *previous_end;
+  *previous_end = offset + height;
+  zx_value arg = zxv_number((double)index), render = u_get(props, "render");
+  zx_value key_fn = u_get(props, "rowKey"), content = zxv_undefined();
+  int caching = u_is_function(memo->item);
+  if (!caching) {
     content = zxv_call1(render, arg);
-    zx_value key_fn = u_get(props, "rowKey");
-    key = zxv_truth(key_fn) ? zxv_call1(key_fn, arg) : u_pixels("row-", index, "");
   }
-  zx_value body = u_node("div", "", content);
-  if (zxv_is_array(token)) {
-    zxv_set(body, zxv_string("nativeMemo"), token);
+  zx_value key =
+      zxv_truth(key_fn) ? zxv_call1(key_fn, arg) : u_pixels("row-", index, "");
+  zx_value item = zxv_undefined(), body = zxv_undefined();
+  int snapshot = caching && u_is_function(memo->snapshot);
+  if (caching && zxv_is_string(key)) {
+    zx_value entry = zxv_get(memo->previous, key);
+    int valid = zxv_is_array(entry) && u_length(entry) == 8;
+    item = snapshot ? zxv_call2(memo->snapshot, arg,
+                                valid ? u_at(entry, 1) : zxv_undefined())
+                    : zxv_call1(memo->item, arg);
+    if (valid && u_is_object(item) && zxv_equal(u_at(entry, 0), arg) &&
+        zxv_equal(u_at(entry, 1), item) && zxv_equal(u_at(entry, 2), render) &&
+        zxv_truth(u_at(entry, 3)) == snapshot && u_at_number(entry, 4) == height) {
+      if (u_at_number(entry, 5) == gap) {
+        zxv_set(memo->current, key, entry);
+        u_push(rows, u_at(entry, 7));
+        return;
+      }
+      body = u_at(entry, 6);
+    }
   }
-  u_attr(body, "height", zxv_number(height));
+  if (!u_is_object(body)) {
+    if (caching) {
+      content = zxv_call1(render, arg);
+    }
+    body = u_node("div", "", content);
+    if (snapshot && u_is_object(item)) {
+      zxv_set(body, zxv_string("nativeMemo"), zxv_array());
+    }
+    u_attr(body, "height", zxv_number(height));
+  }
+  zx_value children = zxv_array();
+  u_push(children, spacer(gap));
   u_push(children, body);
   zx_value row = u_node("div", "", children);
   u_attr(row, "key", key);
+  if (u_is_object(item)) {
+    const zx_value fields[] = {
+        arg,  item, render, zxv_boolean(snapshot), zxv_number(height), zxv_number(gap),
+        body, row};
+    zxv_set(memo->current, key, u_array(fields, 8));
+  }
   u_push(rows, row);
-  *previous_end = offset + height;
 }
 
 static void sift_indices(zx_value indices, size_t at, size_t length) {
@@ -251,28 +250,34 @@ static zx_value list_window(zx_value capture, zx_value arguments) {
     double h = u_value_number(row_height);
     zx_value range = row_window(count_rows, h, top, height, 2);
     size_t first = (size_t)u_num(range, "first"), end = (size_t)u_num(range, "end");
-    zx_value indices = zxv_array();
-    for (size_t i = first; i < end; i++) {
-      u_push(indices, zxv_number((double)i));
-    }
-    for (size_t i = 0; i < u_length(retained); i++) {
-      double index = u_at_number(retained, i);
-      if (index >= 0 && index < count_rows && floor(index) == index) {
-        u_push(indices, zxv_number(index));
+    if (!u_length(retained)) {
+      for (size_t i = first; i < end; i++) {
+        render_row(props, rows, i, i * h, h, &previous_end, &memo);
       }
-    }
-    size_t length = u_length(indices);
-    if (length > end - first) {
-      sort_indices(indices, length);
-    }
-    double previous_index = -1;
-    for (size_t i = 0; i < length; i++) {
-      double index = u_at_number(indices, i);
-      if (index == previous_index) {
-        continue;
+    } else {
+      zx_value indices = zxv_array();
+      for (size_t i = first; i < end; i++) {
+        u_push(indices, zxv_number((double)i));
       }
-      previous_index = index;
-      render_row(props, rows, (size_t)index, index * h, h, &previous_end, &memo);
+      for (size_t i = 0; i < u_length(retained); i++) {
+        double index = u_at_number(retained, i);
+        if (index >= 0 && index < count_rows && floor(index) == index) {
+          u_push(indices, zxv_number(index));
+        }
+      }
+      size_t length = u_length(indices);
+      if (length > end - first) {
+        sort_indices(indices, length);
+      }
+      double previous_index = -1;
+      for (size_t i = 0; i < length; i++) {
+        double index = u_at_number(indices, i);
+        if (index == previous_index) {
+          continue;
+        }
+        previous_index = index;
+        render_row(props, rows, (size_t)index, index * h, h, &previous_end, &memo);
+      }
     }
     total = count_rows * h;
   } else {
