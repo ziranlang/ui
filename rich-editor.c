@@ -6,6 +6,7 @@ enum {
   RE_RENDER,
   RE_INPUT,
   RE_SELECT,
+  RE_BLUR,
   RE_KEY,
   RE_MARK,
   RE_KIND,
@@ -505,7 +506,7 @@ static zx_value segment(zx_value b, size_t from, size_t end) {
 }
 
 /* The parsed block always retains the exact source. Only the field under the
- * caret can have a second presentation with one inline expression exposed. */
+ * caret exposes its whole source line, including block and inline markers. */
 static zx_value presented(zx_value c, zx_value b) {
   zx_value view = u_get(c, "presentation");
   return u_is_object(view) && zxv_equal(u_get(view, "block"), b) ? view : b;
@@ -537,14 +538,7 @@ static size_t plain_position(zx_value b, size_t pos) {
 static size_t source_position(zx_value c, zx_value b, size_t pos) {
   zx_value view = presented(c, b);
   if (!zxv_equal(view, b)) {
-    size_t x = (size_t)u_num(view, "x"), from = (size_t)u_num(view, "from"),
-           to = (size_t)u_num(view, "to");
-    if (pos >= x && pos <= x + to - from) {
-      return from + pos - x;
-    }
-    if (pos > x) {
-      pos = pos - (x + to - from) + plain_position(b, to);
-    }
+    return (size_t)u_min(pos, u_length(u_get(view, "text")));
   }
   size_t a = (size_t)u_num(b, "start"), z = (size_t)u_num(b, "end");
   zx_value ranges = u_get(b, "syntax");
@@ -570,43 +564,14 @@ static size_t source_position(zx_value c, zx_value b, size_t pos) {
 }
 
 static size_t reveal(zx_value c, zx_value b, size_t pos) {
-  zx_value ranges = u_get(b, "syntax"), old = presented(c, b);
-  size_t from = 0, to = 0;
-  for (size_t i = 0; i < u_length(ranges); i += 4) {
-    size_t a = (size_t)u_at_number(ranges, i), z = (size_t)u_at_number(ranges, i + 3);
-    if (pos > a && pos < z && z - a > to - from) {
-      from = a;
-      to = z;
-    }
+  zx_value raw = u_get(b, "raw");
+  if (zxv_equal(presented(c, b), b)) {
+    zx_value view = zxv_object();
+    u_set(view, "text", raw);
+    u_set(view, "block", b);
+    u_set(c, "presentation", view);
   }
-  if (!to) {
-    u_set(c, "presentation", zxv_undefined());
-    return plain_position(b, pos);
-  }
-  if (!zxv_equal(old, b) && u_num(old, "from") == from && u_num(old, "to") == to) {
-    return (size_t)u_num(old, "x") + pos - from;
-  }
-  size_t x = plain_position(b, from), y = plain_position(b, to);
-  zx_value text = u_get(b, "text"), marks = u_get(b, "marks"), view = zxv_object();
-  zx_value label = join(slice(text, 0, x), slice(u_get(b, "raw"), from, to));
-  u_set(view, "text", join(label, slice(text, y, u_length(text))));
-  zx_value styles = zxv_array();
-  for (size_t i = 0; i < x; i++) {
-    u_push(styles, u_at(marks, i));
-  }
-  for (size_t i = from; i < to; i++) {
-    u_push(styles, zxv_number(0));
-  }
-  for (size_t i = y; i < u_length(text); i++) {
-    u_push(styles, u_at(marks, i));
-  }
-  u_set(view, "marks", styles);
-  u_set(view, "block", b);
-  u_number(view, "x", x);
-  u_number(view, "from", from);
-  u_number(view, "to", to);
-  u_set(c, "presentation", view);
-  return x + pos - from;
+  return (size_t)u_min(pos, u_length(raw));
 }
 
 static void replace_source(zx_value c, size_t index, zx_value b, size_t start,
@@ -673,7 +638,7 @@ static void replace_source(zx_value c, size_t index, zx_value b, size_t start,
   }
 }
 
-// Selections in a revealed expression include its Markdown delimiters.
+// Selections on a revealed line include its Markdown delimiters.
 // Structural and toolbar operations work in the parsed text coordinate space.
 static size_t styled_offset(zx_value c, zx_value b, size_t pos) {
   if (!zxv_equal(presented(c, b), b)) {
@@ -715,7 +680,7 @@ static void split_block(zx_value c, zx_value b, size_t active, size_t anchor,
   zx_value next = zxv_array();
   for (size_t i = 0; i < u_length(blocks); i++) {
     if (i == active) {
-      u_push(next, segment(b, 0, from));
+      u_push(next, from == u_length(text) ? b : segment(b, 0, from));
       u_push(next, tail);
     } else {
       u_push(next, u_at(blocks, i));
@@ -926,6 +891,17 @@ static zx_value event(zx_value capture, zx_value arguments) {
     active = (size_t)index;
   }
   zx_value b = u_at(blocks, active), text = u_get(b, "text");
+  if (op == RE_BLUR) {
+    // Preserve the insertion point for journal commands in the formatted text.
+    if ((size_t)index == active && !zxv_equal(presented(context, b), b)) {
+      u_number(context, "anchor",
+               styled_offset(context, b, (size_t)u_num(context, "anchor")));
+      u_number(context, "caret",
+               styled_offset(context, b, (size_t)u_num(context, "caret")));
+      u_set(context, "presentation", zxv_undefined());
+    }
+    return zxv_undefined();
+  }
   if (op == RE_SELECT) {
     zx_value selection = u_at(arguments, 0);
     // Native focus restoration echoes the caret. Keep a pending toolbar
@@ -939,15 +915,14 @@ static zx_value event(zx_value capture, zx_value arguments) {
     u_set(context, "anchor", u_get(u_at(arguments, 0), "anchor"));
     u_set(context, "caret", u_get(u_at(arguments, 0), "caret"));
     u_set(context, "typingSet", zxv_boolean(0));
-    if (zxv_is_array(u_get(b, "syntax")) &&
-        u_num(context, "anchor") == u_num(context, "caret") &&
+    if (zxv_is_array(u_get(b, "syntax")) && zxv_equal(presented(context, b), b) &&
         !zxv_truth(u_read(props, "readOnly"))) {
       size_t position = offset(context, "caret", u_get(presented(context, b), "text"));
       size_t at = reveal(context, b, source_position(context, b, position));
       if (at != position) {
         focus_block(context, active, at);
       }
-    } else if (zxv_equal(presented(context, b), b)) {
+    } else if (!zxv_is_array(u_get(b, "syntax"))) {
       u_set(context, "presentation", zxv_undefined());
     }
     return zxv_undefined();
@@ -1081,7 +1056,7 @@ static zx_value event(zx_value capture, zx_value arguments) {
       emit(context);
     }
     /* Return focus to the text after a toolbar click. */
-    if (!keyboard || from == end) {
+    if (!keyboard || from == end || zxv_is_array(u_get(b, "syntax"))) {
       focus_block(context, active, end);
     }
   } else if (op == RE_KIND) {
@@ -1159,7 +1134,6 @@ static zx_value render_toolbar(zx_value c, zx_value props, zx_value blocks,
                                size_t active, int read_only) {
   zx_value tools = zxv_array();
   zx_value current = u_at(blocks, active), marks = u_get(current, "marks");
-  int compact = u_is(u_read(props, "toolbar"), "compact");
   size_t a = styled_offset(c, current, (size_t)u_num(c, "anchor"));
   size_t z = styled_offset(c, current, (size_t)u_num(c, "caret"));
   size_t from = a < z ? a : z, end = a < z ? z : a;
@@ -1173,16 +1147,9 @@ static zx_value render_toolbar(zx_value c, zx_value props, zx_value blocks,
     }
   }
   static const char *labels[] = {"Bold", "Italic", "Code", "Strike"};
-  static const char *icons[] = {"B", "I", "</>", "S"};
-  static const char *styles[] = {"font-weight:700", "font-style:italic",
-                                 "font-family:monospace",
-                                 "text-decoration:line-through"};
   const int bits[] = {STRONG, EMPHASIS, CODE, STRIKE};
   for (int i = 0; i < 4; i++) {
-    zx_value button = u_node("button", "", zxv_string(compact ? icons[i] : labels[i]));
-    if (compact) {
-      u_attr(button, "style", zxv_string(styles[i]));
-    }
+    zx_value button = u_node("button", "", zxv_string(labels[i]));
     u_attr(button, "onClick", u_bind(event, c, RE_MARK, bits[i]));
     u_attr(button, "aria-label", zxv_string(labels[i]));
     u_attr(button, "disabled", zxv_boolean(read_only));
@@ -1193,15 +1160,10 @@ static zx_value render_toolbar(zx_value c, zx_value props, zx_value blocks,
   if (!zxv_truth(u_get(props, "singleLine"))) {
     static const char *labels[] = {"Text",  "Heading",    "Bullets",      "Checklist",
                                    "Quote", "Code block", "Numbered list"};
-    static const char *symbols[] = {"", "H", "•", "☑", "❝", "", "1."};
     static const char *kinds[] = {"paragraph", "heading", "bullet", "check",
                                   "quote",     "code",    "ordered"};
     for (int i = 0; i < 7; i++) {
-      if (compact && (i == 0 || i == 5)) {
-        continue;
-      }
-      zx_value button =
-          u_node("button", "", zxv_string(compact ? symbols[i] : labels[i]));
+      zx_value button = u_node("button", "", zxv_string(labels[i]));
       u_attr(button, "aria-pressed",
              zxv_string(u_is(u_get(current, "kind"), kinds[i]) ? "true" : "false"));
       u_attr(button, "onClick", u_bind(event, c, RE_KIND, i));
@@ -1211,9 +1173,7 @@ static zx_value render_toolbar(zx_value c, zx_value props, zx_value blocks,
       u_push(tools, button);
     }
   }
-  zx_value toolbar = u_node(
-      "div", compact ? "ziran-rich-toolbar ziran-rich-compact" : "ziran-rich-toolbar",
-      tools);
+  zx_value toolbar = u_node("div", "ziran-rich-toolbar", tools);
   u_attr(toolbar, "role", zxv_string("toolbar"));
   u_attr(toolbar, "aria-label", u_suffix(u_get(props, "label"), " formatting"));
   return toolbar;
@@ -1248,6 +1208,11 @@ static zx_value render(zx_value c) {
       u_push(rows, wrapper);
       continue;
     }
+    zx_value view = i == active && !read_only ? presented(c, b) : b;
+    int revealing = !zxv_equal(view, b);
+    if (revealing) {
+      kind = zxv_string("paragraph");
+    }
     if (u_is(kind, "check")) {
       zx_value check = u_node("input", "ziran-rich-check", zxv_undefined());
       u_attr(check, "type", zxv_string("checkbox"));
@@ -1266,12 +1231,11 @@ static zx_value render(zx_value c) {
                              : u_is(kind, "code")  ? "ziran-rich-field ziran-rich-code"
                              : u_is(kind, "quote") ? "ziran-rich-field ziran-rich-quote"
                                                    : "ziran-rich-field";
-    zx_value view = i == active ? presented(c, b) : b;
     text = u_get(view, "text");
-    zx_value input = u_node("textarea", class_name, formatted(view));
+    zx_value input = u_node("textarea", class_name, revealing ? text : formatted(b));
     u_attr(input, "id", input_id(c, i));
     u_attr(input, "value", text);
-    u_attr(input, "richText", zxv_boolean(1));
+    u_attr(input, "richText", zxv_boolean(!revealing));
     u_attr(input, "readOnly", zxv_boolean(read_only));
     u_attr(input, "aria-label", u_get(props, "label"));
     if (i == 0 && u_length(blocks) == 1) {
@@ -1303,6 +1267,9 @@ static zx_value render(zx_value c) {
     u_attr(input, "style", style);
     u_attr(input, "onInput", u_bind(event, c, RE_INPUT, (int)i));
     u_attr(input, "onSelectionChange", u_bind(event, c, RE_SELECT, (int)i));
+    if (zxv_is_array(u_get(b, "syntax"))) {
+      u_attr(input, "onBlur", u_bind(event, c, RE_BLUR, (int)i));
+    }
     u_attr(input, "onKeyDown", u_bind(event, c, RE_KEY, (int)i));
     u_push(row, input);
     u_push(rows,

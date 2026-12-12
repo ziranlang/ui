@@ -34,19 +34,6 @@
   color: var(--mui-text, #17212b);
   font-size: 13px;
 }
-.ziran-rich-editor .ziran-rich-compact {
-  flex-wrap: nowrap;
-  justify-content: space-between;
-  padding: 2px;
-  gap: 0;
-}
-.ziran-rich-editor .ziran-rich-compact button {
-  flex: 1;
-  min-width: 0;
-  height: 40px;
-  font-size: 16px;
-  padding: 0;
-}
 .ziran-rich-toolbar button:hover,
 .ziran-rich-toolbar button:focus-visible {
   background: var(--mui-hover, #e8edf2);

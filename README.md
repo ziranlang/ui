@@ -292,20 +292,21 @@ in C with a thin typed entry, like the other UI components.
 ```tsx
 const editor = richEditorState();
 <RichEditor id="description" label="Description" state={()=>editor} value={()=>text.value}
-  toolbar="compact" revealMarkdown={true} onInput={(markdown)=>{text.value=markdown;}} />
+  toolbar={false} revealMarkdown={true} onInput={(markdown)=>{text.value=markdown;}} />
 ```
 
 Create `richEditorState()` once outside reactive child expressions and pass it
 through `state` when the editor is built inside a changing condition or list.
 That keeps its selection and undo history when its enclosing view rerenders.
 
-For a Markdown document, `revealMarkdown={true}` shows the original markers
-around the expression at the caret. Moving outside it restores its formatting.
-Typing `**bold**` or inserting a timestamp preserves the Markdown in storage.
+For a Markdown document, `revealMarkdown={true}` shows the full source of the
+line containing the caret, including heading, list and inline markers. Moving
+to another line restores the previous line's formatting. Typing `**bold**` or
+inserting a timestamp preserves the Markdown in storage.
 
-The toolbar applies bold, italic, inline code and strikeout to the selected
-range. `toolbar="compact"` exposes the inline marks and common block styles
-in one row. Ctrl+B and Ctrl+I apply inline marks. Ctrl+Z and Ctrl+Y restore
+Set `toolbar={false}` to edit directly without formatting buttons. The optional
+toolbar applies bold, italic, inline code and strikeout to the selected range.
+Ctrl+B and Ctrl+I apply inline marks. Ctrl+Z and Ctrl+Y restore
 the entry and caret. Enter continues list numbering and starts a fresh,
 unchecked task in a checklist. Enter on an empty list item returns to a
 paragraph. Backspace at the start removes a block marker first. At a plain

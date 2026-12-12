@@ -38,7 +38,7 @@ export interface RichEditorProps {
   onInput: (markdown: string) => void;
   label: string;
   singleLine?: boolean;
-  toolbar?: boolean | "compact";
+  toolbar?: boolean;
   revealMarkdown?: boolean;
   fill?: boolean;
   readOnly?: boolean;
