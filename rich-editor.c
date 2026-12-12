@@ -181,6 +181,19 @@ static zx_value parse(zx_value source, int single, int custom, zx_value fn) {
       marks = trimmed;
       links = hrefs;
     }
+    if (!single && zxv_is_array(u_get(line, "syntax")) && !u_is(kind, "code")) {
+      if (u_is(kind, "blank") || u_is(kind, "rule")) {
+        text = raw;
+        for (size_t j = 0; j < u_length(text); j++) {
+          u_push(marks, zxv_number(0));
+          u_push(links, zxv_string(""));
+        }
+      }
+      u_set(b, "syntax", u_get(line, "syntax"));
+      u_number(b, "start",
+               u_num(line, "contentStart") + (u_is(u_get(b, "kind"), "check") ? 4 : 0));
+      u_set(b, "end", u_get(line, "contentEnd"));
+    }
     u_set(b, "text", text);
     u_set(b, "marks", marks);
     u_set(b, "links", links);
@@ -410,6 +423,20 @@ static zx_value source(zx_value context) {
 }
 
 static void emit(zx_value c) {
+  if (zxv_truth(u_read(u_get(c, "props"), "revealMarkdown"))) {
+    /* Structural commands (join, checklist, image, toolbar) change block
+     * objects directly. Refresh their source offsets before the next edit. */
+    zx_value blocks = u_get(c, "blocks");
+    for (size_t i = 0; i < u_length(blocks); i++) {
+      zx_value b = u_at(blocks, i);
+      if (zxv_truth(u_get(b, "dirty"))) {
+        zx_value updated = parse_document(c, serialize_block(b));
+        if (u_length(updated) == 1) {
+          zxv_set(blocks, zxv_number(i), u_at(updated, 0));
+        }
+      }
+    }
+  }
   zx_value text = source(c);
   u_set(c, "source", text);
   zxv_call1(u_get(u_get(c, "props"), "onInput"), text);
@@ -456,8 +483,175 @@ static zx_value segment(zx_value b, size_t from, size_t end) {
   return result;
 }
 
+/* The parsed block always retains the exact source. Only the field under the
+ * caret can have a second presentation with one inline expression exposed. */
+static zx_value presented(zx_value c, zx_value b) {
+  zx_value view = u_get(c, "presentation");
+  return u_is_object(view) && zxv_equal(u_get(view, "block"), b) ? view : b;
+}
+
+static size_t hidden(size_t pos, size_t a, size_t z) {
+  return pos <= a ? 0 : (pos < z ? pos : z) - a;
+}
+
+static size_t plain_position(zx_value b, size_t pos) {
+  zx_value ranges = u_get(b, "syntax");
+  size_t start = (size_t)u_num(b, "start"), end = (size_t)u_num(b, "end");
+  if (pos <= start) {
+    return 0;
+  }
+  if (pos >= end) {
+    return u_length(u_get(b, "text"));
+  }
+  size_t value = pos - start;
+  for (size_t i = 0; i < u_length(ranges); i += 4) {
+    value -= hidden(pos, u_at_number(ranges, i), u_at_number(ranges, i + 1));
+    value -= hidden(pos, u_at_number(ranges, i + 2), u_at_number(ranges, i + 3));
+  }
+  return value;
+}
+
+/* Positions immediately outside a styled span stay outside its delimiters.
+ * This makes typing after a time insert ordinary text, including on mobile. */
+static size_t source_position(zx_value c, zx_value b, size_t pos) {
+  zx_value view = presented(c, b);
+  if (!zxv_equal(view, b)) {
+    size_t x = (size_t)u_num(view, "x"), from = (size_t)u_num(view, "from"),
+           to = (size_t)u_num(view, "to");
+    if (pos >= x && pos <= x + to - from) {
+      return from + pos - x;
+    }
+    if (pos > x) {
+      pos = pos - (x + to - from) + plain_position(b, to);
+    }
+  }
+  size_t a = (size_t)u_num(b, "start"), z = (size_t)u_num(b, "end");
+  zx_value ranges = u_get(b, "syntax");
+  if (!u_length(ranges)) {
+    return a + pos;
+  }
+  while (a < z) {
+    size_t mid = a + (z - a) / 2;
+    if (plain_position(b, mid) < pos) {
+      a = mid + 1;
+    } else {
+      z = mid;
+    }
+  }
+  for (size_t i = 0; i < u_length(ranges); i += 4) {
+    size_t close = (size_t)u_at_number(ranges, i + 2),
+           end = (size_t)u_at_number(ranges, i + 3);
+    if (a == close && end > close) {
+      a = end;
+    }
+  }
+  return a;
+}
+
+static size_t reveal(zx_value c, zx_value b, size_t pos) {
+  zx_value ranges = u_get(b, "syntax"), old = presented(c, b);
+  size_t from = 0, to = 0;
+  for (size_t i = 0; i < u_length(ranges); i += 4) {
+    size_t a = (size_t)u_at_number(ranges, i), z = (size_t)u_at_number(ranges, i + 3);
+    if (pos > a && pos < z && z - a > to - from) {
+      from = a;
+      to = z;
+    }
+  }
+  if (!to) {
+    u_set(c, "presentation", zxv_undefined());
+    return plain_position(b, pos);
+  }
+  if (!zxv_equal(old, b) && u_num(old, "from") == from && u_num(old, "to") == to) {
+    return (size_t)u_num(old, "x") + pos - from;
+  }
+  size_t x = plain_position(b, from), y = plain_position(b, to);
+  zx_value text = u_get(b, "text"), marks = u_get(b, "marks"), view = zxv_object();
+  zx_value label = join(slice(text, 0, x), slice(u_get(b, "raw"), from, to));
+  u_set(view, "text", join(label, slice(text, y, u_length(text))));
+  zx_value styles = zxv_array();
+  for (size_t i = 0; i < x; i++) {
+    u_push(styles, u_at(marks, i));
+  }
+  for (size_t i = from; i < to; i++) {
+    u_push(styles, zxv_number(0));
+  }
+  for (size_t i = y; i < u_length(text); i++) {
+    u_push(styles, u_at(marks, i));
+  }
+  u_set(view, "marks", styles);
+  u_set(view, "block", b);
+  u_number(view, "x", x);
+  u_number(view, "from", from);
+  u_number(view, "to", to);
+  u_set(c, "presentation", view);
+  return x + pos - from;
+}
+
+static void replace_source(zx_value c, size_t index, zx_value b, size_t start,
+                           size_t end, zx_value inserted, zx_value native_text) {
+  zx_value raw = u_get(b, "raw"), blocks = u_get(c, "blocks");
+  size_t a = source_position(c, b, start), z = source_position(c, b, end);
+  /* A partial deletion at the edge of a collapsed span removes letters,
+   * not its invisible delimiters. Deleting the whole span removes both. */
+  if (a < z && zxv_equal(presented(c, b), b)) {
+    zx_value ranges = u_get(b, "syntax");
+    for (size_t i = 0; i < u_length(ranges); i += 4) {
+      size_t open = (size_t)u_at_number(ranges, i),
+             from = (size_t)u_at_number(ranges, i + 1),
+             to = (size_t)u_at_number(ranges, i + 2),
+             close = (size_t)u_at_number(ranges, i + 3);
+      if (a == open && z > from && z < close) {
+        a = from;
+      }
+      if (a > open && a < to && z == close) {
+        z = to;
+      }
+    }
+  }
+  zx_value prefix = join(slice(raw, 0, a), inserted);
+  zx_value parsed = parse_document(c, join(prefix, slice(raw, z, u_length(raw))));
+  size_t line = 0, pos = a;
+  for (size_t i = 0; i < u_length(inserted); i++) {
+    if (u_code(inserted, i) == '\n') {
+      line++;
+      pos = 0;
+    } else {
+      pos++;
+    }
+  }
+  if (u_length(parsed) == 1) {
+    zxv_set(blocks, zxv_number(index), u_at(parsed, 0));
+  } else {
+    zx_value next = zxv_array();
+    for (size_t i = 0; i < index; i++) {
+      u_push(next, u_at(blocks, i));
+    }
+    for (size_t i = 0; i < u_length(parsed); i++) {
+      u_push(next, u_at(parsed, i));
+    }
+    for (size_t i = index + 1; i < u_length(blocks); i++) {
+      u_push(next, u_at(blocks, i));
+    }
+    u_set(c, "blocks", next);
+  }
+  if (line >= u_length(parsed)) {
+    line = u_length(parsed) - 1;
+  }
+  zx_value current = u_at(parsed, line);
+  u_set(c, "presentation", zxv_undefined());
+  size_t caret = zxv_is_array(u_get(current, "syntax"))
+                     ? reveal(c, current, pos)
+                     : u_length(u_get(current, "text"));
+  emit(c);
+  if (line || !equal(native_text, u_get(presented(c, current), "text"))) {
+    focus_block(c, index + line, caret);
+  }
+}
+
 static void replace_text(zx_value c, zx_value b, zx_value next) {
-  zx_value old = u_get(b, "text"), marks = u_get(b, "marks"), links = u_get(b, "links");
+  zx_value old = u_get(presented(c, b), "text"), marks = u_get(b, "marks"),
+           links = u_get(b, "links");
   size_t prefix = 0, suffix = 0, a = u_length(old), z = u_length(next);
   while (prefix < a && prefix < z && u_code(old, prefix) == u_code(next, prefix)) {
     prefix++;
@@ -465,6 +659,11 @@ static void replace_text(zx_value c, zx_value b, zx_value next) {
   while (suffix < a - prefix && suffix < z - prefix &&
          u_code(old, a - suffix - 1) == u_code(next, z - suffix - 1)) {
     suffix++;
+  }
+  if (zxv_is_array(u_get(b, "syntax"))) {
+    replace_source(c, (size_t)u_num(c, "active"), b, prefix, a - suffix,
+                   slice(next, prefix, z - suffix), next);
+    return;
   }
   zx_value updated = zxv_array(), hrefs = zxv_array();
   int mark = (int)u_num(c, "typing");
@@ -480,6 +679,7 @@ static void replace_text(zx_value c, zx_value b, zx_value next) {
   u_set(b, "marks", updated);
   u_set(b, "links", hrefs);
   u_set(b, "dirty", zxv_boolean(1));
+  emit(c);
 }
 
 static void sync_editor(zx_value c) {
@@ -487,6 +687,7 @@ static void sync_editor(zx_value c) {
   if (equal(external, u_get(c, "source"))) {
     return;
   }
+  u_set(c, "presentation", zxv_undefined());
   u_set(c, "source", external);
   u_set(c, "blocks", parse_document(c, external));
   u_number(c, "active", 0);
@@ -510,6 +711,7 @@ static int restore_history(zx_value c, int redo) {
     u_push(remaining, u_at(history, i));
   }
   u_set(c, key, remaining);
+  u_set(c, "presentation", zxv_undefined());
   u_set(c, "blocks", parse_document(c, u_at(history, length - 1)));
   u_set(c, "typingSet", zxv_boolean(0));
   emit(c);
@@ -529,9 +731,14 @@ static size_t offset(zx_value c, const char *key, zx_value text) {
 }
 
 static int insert_inline(zx_value c, size_t active, zx_value b, zx_value markdown) {
-  zx_value text = u_get(b, "text"), kind = u_get(b, "kind");
+  zx_value text = u_get(presented(c, b), "text"), kind = u_get(b, "kind");
   size_t anchor = offset(c, "anchor", text), caret = offset(c, "caret", text);
   size_t start = anchor < caret ? anchor : caret, end = anchor < caret ? caret : anchor;
+  if (zxv_is_array(u_get(b, "syntax"))) {
+    checkpoint(c);
+    replace_source(c, active, b, start, end, markdown, zxv_undefined());
+    return 1;
+  }
   zx_value fragment = u_is(kind, "literal") || u_is(kind, "code")
                           ? block("paragraph", markdown)
                           : u_at(parse(markdown, 1, 0, u_get(c, "parser")), 0);
@@ -565,6 +772,10 @@ static int insert_block(zx_value c, zx_value blocks, size_t active, zx_value b,
                         zx_value markdown) {
   zx_value text = u_get(b, "text"), next = zxv_array();
   size_t length = u_length(text), caret = offset(c, "caret", text);
+  if (zxv_is_array(u_get(b, "syntax"))) {
+    caret = plain_position(
+        b, source_position(c, b, offset(c, "caret", u_get(presented(c, b), "text"))));
+  }
   int code = u_is(u_get(b, "kind"), "code");
   if (code) {
     caret = length;
@@ -614,6 +825,17 @@ static zx_value event(zx_value capture, zx_value arguments) {
     u_set(context, "anchor", u_get(u_at(arguments, 0), "anchor"));
     u_set(context, "caret", u_get(u_at(arguments, 0), "caret"));
     u_set(context, "typingSet", zxv_boolean(0));
+    if (zxv_is_array(u_get(b, "syntax")) &&
+        u_num(context, "anchor") == u_num(context, "caret") &&
+        !zxv_truth(u_read(props, "readOnly"))) {
+      size_t position = offset(context, "caret", u_get(presented(context, b), "text"));
+      size_t at = reveal(context, b, source_position(context, b, position));
+      if (at != position) {
+        focus_block(context, active, at);
+      }
+    } else if (zxv_equal(presented(context, b), b)) {
+      u_set(context, "presentation", zxv_undefined());
+    }
     return zxv_undefined();
   }
   if (zxv_truth(u_read(props, "readOnly"))) {
@@ -631,7 +853,6 @@ static zx_value event(zx_value capture, zx_value arguments) {
       next = flatten_lines(next);
     }
     replace_text(context, b, next);
-    emit(context);
     return zxv_undefined();
   }
   if (op == RE_KEY) {
@@ -655,6 +876,11 @@ static zx_value event(zx_value capture, zx_value arguments) {
       checkpoint(context);
       size_t from = (size_t)u_num(context, "anchor"),
              end = (size_t)u_num(context, "caret");
+      if (zxv_is_array(u_get(b, "syntax")) && u_is(u_get(b, "kind"), "paragraph")) {
+        replace_source(context, active, b, from, end, zxv_string("\n"),
+                       zxv_undefined());
+        return zxv_boolean(1);
+      }
       if (!u_length(text) && !u_is(u_get(b, "kind"), "paragraph")) {
         u_set(b, "kind", zxv_string("paragraph"));
         u_set(b, "dirty", zxv_boolean(1));
@@ -895,7 +1121,9 @@ static zx_value render(zx_value c) {
                              : u_is(kind, "code")  ? "ziran-rich-field ziran-rich-code"
                              : u_is(kind, "quote") ? "ziran-rich-field ziran-rich-quote"
                                                    : "ziran-rich-field";
-    zx_value input = u_node("textarea", class_name, formatted(b));
+    zx_value view = i == active ? presented(c, b) : b;
+    text = u_get(view, "text");
+    zx_value input = u_node("textarea", class_name, formatted(view));
     u_attr(input, "id", input_id(c, i));
     u_attr(input, "value", text);
     u_attr(input, "richText", zxv_boolean(1));

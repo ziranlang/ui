@@ -5,7 +5,7 @@ import {
   ui_rich_editor
 } from "./rich-editor.c";
 import type { Element } from "ziran";
-import { markdownLines } from "../text/markdown";
+import { editableMarkdownLines, markdownLines } from "../text/markdown";
 import type { MarkdownLine } from "../text/markdown";
 import "./rich-editor.css";
 
@@ -39,6 +39,7 @@ export interface RichEditorProps {
   label: string;
   singleLine?: boolean;
   toolbar?: boolean;
+  revealMarkdown?: boolean;
   fill?: boolean;
   readOnly?: boolean;
   renderBlock?: (markdown: string, index: number) => Element | undefined;
@@ -54,5 +55,5 @@ const create = ui_rich_editor as (
 ) => Element;
 
 export function RichEditor(props: RichEditorProps): Element {
-  return create(props, markdownLines);
+  return create(props, props.revealMarkdown ? editableMarkdownLines : markdownLines);
 }

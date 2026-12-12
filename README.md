@@ -299,6 +299,10 @@ Create `richEditorState()` once outside reactive child expressions and pass it
 through `state` when the editor is built inside a changing condition or list.
 That keeps its selection and undo history when its enclosing view rerenders.
 
+For a Markdown document, `revealMarkdown={true}` shows the original markers
+around the expression at the caret. Moving outside it restores its formatting.
+Typing `**bold**` or inserting a timestamp preserves the Markdown in storage.
+
 The toolbar applies bold, italic, inline code and strikeout to the selected
 range, and changes paragraph blocks to headings, bullets, checklists, quotes
 or code blocks. Ctrl+B/Ctrl+I apply inline marks; Ctrl+Z/Ctrl+Y undo/redo.
