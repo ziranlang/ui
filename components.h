@@ -100,19 +100,11 @@ static inline zx_value u_pixels(const char *prefix, double number, const char *s
 /* Portable counterpart of zx_ui_element. Preserve a caller's child array,
  * including nested arrays and lazy values, without flattening or evaluating it. */
 static inline zx_value u_element(zx_value tag, zx_value props, zx_value children) {
-  zx_value node = zxv_object();
-  u_set(node, "tag", tag);
-  u_set(node, "props", props);
-  u_set(node, "children", children);
-  return node;
+  return zxv_record("tag", tag, "props", props, "children", children);
 }
 
 static inline zx_value u_children(zx_value child) {
-  zx_value content = zxv_array();
-  if (!u_is_undefined(child)) {
-    u_push(content, child);
-  }
-  return content;
+  return u_is_undefined(child) ? zxv_array() : zxv_list(child);
 }
 
 #define u_node(tag, class_name, children)                                              \
@@ -120,10 +112,8 @@ static inline zx_value u_children(zx_value child) {
 
 static inline zx_value u_node_values(zx_value tag, zx_value class_name,
                                      zx_value children) {
-  zx_value props = zxv_object();
-  if (zxv_length(class_name)) {
-    u_set(props, "className", class_name);
-  }
+  zx_value props =
+      zxv_length(class_name) ? zxv_record("className", class_name) : zxv_object();
   return u_element(tag, props, u_children(children));
 }
 
@@ -139,11 +129,7 @@ static inline void u_copy_attrs(zx_value node, zx_value props, const char **keys
 
 static inline zx_value u_bind(zx_value (*function)(zx_value, zx_value),
                               zx_value context, int op, int index) {
-  zx_value data = zxv_array();
-  u_push(data, context);
-  u_push(data, zxv_number(op));
-  u_push(data, zxv_number(index));
-  return zxv_bind(function, data);
+  return zxv_bind(function, zxv_list(context, zxv_number(op), zxv_number(index)));
 }
 
 static inline double u_min(double left, double right) {
