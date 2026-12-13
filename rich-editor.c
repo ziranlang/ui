@@ -413,14 +413,15 @@ static zx_value serialize_block(zx_value b) {
 }
 
 static zx_value source(zx_value context) {
-  zx_value blocks = u_get(context, "blocks"), out = zxv_string("");
-  for (size_t i = 0; i < u_length(blocks); i++) {
-    if (i) {
-      out = u_suffix(out, "\n");
-    }
-    out = join(out, serialize_block(u_at(blocks, i)));
+  zx_value blocks = u_get(context, "blocks");
+  if (u_length(blocks) == 1) {
+    return serialize_block(u_at(blocks, 0));
   }
-  return out;
+  zx_value lines = zxv_array();
+  for (size_t i = 0; i < u_length(blocks); i++) {
+    u_push(lines, serialize_block(u_at(blocks, i)));
+  }
+  return zxv_method1(lines, "join", zxv_string("\n"));
 }
 
 static void emit(zx_value c) {
@@ -437,6 +438,11 @@ static void emit(zx_value c) {
         }
       }
     }
+  }
+  zx_value view = u_get(c, "presentation");
+  if (u_is_object(view)) {
+    u_set(view, "prefix", zxv_undefined());
+    u_set(view, "suffix", zxv_undefined());
   }
   zx_value text = source(c);
   u_set(c, "source", text);
@@ -465,14 +471,14 @@ static zx_value snapshot(zx_value c) {
 
 static void checkpoint(zx_value c) {
   zx_value history = u_get(c, "history");
-  zx_value retained = zxv_array();
-  size_t from = u_length(history) > 99 ? u_length(history) - 99 : 0;
-  for (size_t i = from; i < u_length(history); i++) {
-    u_push(retained, u_at(history, i));
+  if (u_length(history) >= 100) {
+    history = zxv_method1(history, "slice", zxv_number(u_length(history) - 99));
+    u_set(c, "history", history);
   }
-  u_push(retained, snapshot(c));
-  u_set(c, "history", retained);
-  u_set(c, "redo", zxv_array());
+  u_push(history, snapshot(c));
+  if (u_length(u_get(c, "redo"))) {
+    u_set(c, "redo", zxv_array());
+  }
 }
 
 static zx_value input_id(zx_value c, size_t index) {
@@ -572,6 +578,61 @@ static size_t reveal(zx_value c, zx_value b, size_t pos) {
     u_set(c, "presentation", view);
   }
   return (size_t)u_min(pos, u_length(raw));
+}
+
+/* While the source is visible the platform editor owns the text and selection.
+ * Publish every edit immediately, but postpone parsing that one line until
+ * formatting, a structural edit or a command actually needs its styled form. */
+static void finish_line(zx_value c) {
+  zx_value view = u_get(c, "presentation");
+  if (!u_is_object(view) || !zxv_truth(u_get(view, "pending"))) {
+    return;
+  }
+  zx_value parsed = parse_document(c, u_get(view, "text"));
+  zx_value block = u_at(parsed, 0);
+  zxv_set(u_get(c, "blocks"), u_get(c, "active"), block);
+  u_set(view, "block", block);
+  u_set(view, "pending", zxv_boolean(0));
+}
+
+static int edit_line(zx_value c, zx_value b, zx_value next) {
+  zx_value view = presented(c, b);
+  if (zxv_equal(view, b) || zxv_truth(u_get(c, "typingSet")) ||
+      !zxv_is_array(u_get(b, "syntax")) ||
+      zxv_as_number(zxv_method1(next, "indexOf", zxv_string("\n"))) >= 0 ||
+      zxv_as_number(zxv_method1(next, "indexOf", zxv_string("\r"))) >= 0) {
+    return 0;
+  }
+  zx_value old = u_get(view, "text");
+  double caret =
+      u_max(u_num(c, "anchor"), u_num(c, "caret")) + u_length(next) - u_length(old);
+  caret = u_min(u_length(next), u_max(0, caret));
+  u_number(c, "anchor", caret);
+  u_number(c, "caret", caret);
+  // Neighbouring lines are immutable until a structural edit calls emit().
+  // Capture the two sides once, even when editing in a very long document.
+  zx_value markdown = next, blocks = u_get(c, "blocks");
+  if (u_length(blocks) > 1) {
+    zx_value prefix = u_get(view, "prefix"), suffix = u_get(view, "suffix");
+    if (!zxv_is_string(prefix)) {
+      zx_value previous = u_get(c, "source");
+      size_t active = (size_t)u_num(c, "active"), start = 0;
+      for (size_t i = 0; i < active; i++) {
+        start += u_length(serialize_block(u_at(blocks, i))) + 1;
+      }
+      prefix = slice(previous, 0, start);
+      suffix = slice(previous, start + u_length(old), u_length(previous));
+      u_set(view, "prefix", prefix);
+      u_set(view, "suffix", suffix);
+    }
+    markdown = join(join(prefix, next), suffix);
+  }
+  u_set(view, "text", next);
+  u_set(view, "pending", zxv_boolean(1));
+  u_set(b, "raw", next);
+  u_set(c, "source", markdown);
+  zxv_call1(u_get(u_get(c, "props"), "onInput"), markdown);
+  return 1;
 }
 
 static void replace_source(zx_value c, size_t index, zx_value b, size_t start,
@@ -768,13 +829,8 @@ static int restore_history(zx_value c, int redo) {
     return 0;
   }
   u_push(u_get(c, redo ? "history" : "redo"), snapshot(c));
-  zx_value remaining = zxv_array();
-  for (size_t i = 0; i + 1 < length; i++) {
-    u_push(remaining, u_at(history, i));
-  }
-  u_set(c, key, remaining);
+  zx_value save = zxv_method0(history, "pop");
   u_set(c, "presentation", zxv_undefined());
-  zx_value save = u_at(history, length - 1);
   zx_value blocks = parse_document(c, u_get(save, "source"));
   size_t active = (size_t)u_min(u_num(save, "active"), u_length(blocks) - 1);
   zx_value b = u_at(blocks, active);
@@ -883,7 +939,16 @@ static zx_value event(zx_value capture, zx_value arguments) {
     return render(context);
   }
   zx_value props = u_get(context, "props"), blocks = u_get(context, "blocks");
+  if (op == RE_KEY) {
+    zx_value key = u_at(arguments, 0);
+    if (!zxv_truth(u_get(key, "ctrlKey")) && u_length(u_get(key, "key")) == 1) {
+      return zxv_boolean(0);
+    }
+  }
   size_t active = (size_t)u_num(context, "active");
+  if ((op != RE_INPUT && op != RE_SELECT) || active != (size_t)index) {
+    finish_line(context);
+  }
   if (active >= u_length(blocks)) {
     active = 0;
   }
@@ -939,12 +1004,17 @@ static zx_value event(zx_value capture, zx_value arguments) {
       u_set(context, "typingSet", zxv_boolean(0));
     }
     u_number(context, "active", active);
-    checkpoint(context);
     zx_value next = u_at(arguments, 0);
     if (zxv_truth(u_get(props, "singleLine"))) {
       next = flatten_lines(next);
     }
-    replace_text(context, b, next);
+    if (!equal(next, u_get(presented(context, b), "text"))) {
+      checkpoint(context);
+      if (!edit_line(context, b, next)) {
+        finish_line(context);
+        replace_text(context, u_at(blocks, active), next);
+      }
+    }
     return zxv_undefined();
   }
   if (op == RE_KEY) {
@@ -1084,6 +1154,10 @@ static zx_value event(zx_value capture, zx_value arguments) {
 }
 
 static zx_value formatted(zx_value b) {
+  zx_value cached = u_get(b, "formatted");
+  if (zxv_is_array(cached) && !zxv_truth(u_get(b, "dirty"))) {
+    return cached;
+  }
   zx_value text = u_get(b, "text"), marks = u_get(b, "marks"), nodes = zxv_array();
   for (size_t from = 0; from < u_length(text);) {
     int mark = (int)u_at_number(marks, from);
@@ -1126,6 +1200,9 @@ static zx_value formatted(zx_value b) {
       u_push(grouped, u_node("span", "", children));
     }
     nodes = grouped;
+  }
+  if (!zxv_truth(u_get(b, "dirty"))) {
+    u_set(b, "formatted", nodes);
   }
   return nodes;
 }
@@ -1185,6 +1262,9 @@ static zx_value render(zx_value c) {
   zx_value children = zxv_array(), rows = zxv_array();
   zx_value toolbar = u_read(props, "toolbar"), custom = u_get(props, "renderBlock");
   int read_only = zxv_truth(u_read(props, "readOnly"));
+  if (read_only || u_is_undefined(toolbar) || zxv_truth(toolbar)) {
+    finish_line(c);
+  }
   int fill = zxv_truth(u_read(props, "fill"));
   size_t active = (size_t)u_num(c, "active");
   if (active >= u_length(blocks)) {
@@ -1243,10 +1323,11 @@ static zx_value render(zx_value c) {
       u_attr(input, "placeholder", u_get(props, "placeholder"));
     }
     size_t line_count = 1;
-    for (size_t j = 0; j < u_length(text); j++) {
-      if (u_code(text, j) == '\n') {
-        line_count++;
-      }
+    double newline = zxv_as_number(zxv_method1(text, "indexOf", zxv_string("\n")));
+    while (newline >= 0) {
+      line_count++;
+      newline = zxv_as_number(
+          zxv_method2(text, "indexOf", zxv_string("\n"), zxv_number(newline + 1)));
     }
     /* Grow wrapped blocks from the actual field width, using conservative rows.
      * The native input scrolls if a paragraph exceeds the visible editor. */
@@ -1310,6 +1391,7 @@ zx_value ui_rich_editor_command(zx_value c, zx_value command, zx_value markdown)
     return zxv_boolean(0);
   }
   sync_editor(c);
+  finish_line(c);
   if (u_is(command, "undo") || u_is(command, "redo")) {
     return zxv_boolean(restore_history(c, u_is(command, "redo")));
   }
