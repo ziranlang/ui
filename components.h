@@ -13,6 +13,10 @@
 #define u_get(object, key) zxv_get((object), zxv_string(key))
 #define u_set(object, key, value) zxv_set((object), zxv_string(key), (value))
 #define u_at(array, index) zxv_get((array), zxv_number(index))
+#define u_read(object, key) u_eval(u_get((object), (key)))
+#define u_num(object, key) u_value_number(u_read((object), (key)))
+#define u_number(object, key, number) u_set((object), (key), zxv_number(number))
+#define u_attr(node, key, value) u_set(u_get((node), "props"), (key), (value))
 
 static inline int u_is_undefined(zx_value value) {
   return zxv_equal(value, zxv_undefined());
@@ -76,18 +80,6 @@ static inline zx_value u_eval(zx_value value) {
   return value;
 }
 
-static inline zx_value u_read(zx_value object, const char *key) {
-  return u_eval(u_get(object, key));
-}
-
-static inline double u_num(zx_value object, const char *key) {
-  return u_value_number(u_read(object, key));
-}
-
-static inline void u_number(zx_value object, const char *key, double number) {
-  u_set(object, key, zxv_number(number));
-}
-
 static inline unsigned u_code(zx_value text, size_t index) {
   return (unsigned)zxv_char_code(text, index);
 }
@@ -123,17 +115,16 @@ static inline zx_value u_children(zx_value child) {
   return content;
 }
 
-static inline zx_value u_node(const char *tag, const char *class_name,
-                              zx_value children) {
-  zx_value props = zxv_object();
-  if (class_name[0]) {
-    u_set(props, "className", zxv_string(class_name));
-  }
-  return u_element(zxv_string(tag), props, u_children(children));
-}
+#define u_node(tag, class_name, children)                                              \
+  u_node_values(zxv_string(tag), zxv_string(class_name), (children))
 
-static inline void u_attr(zx_value node, const char *key, zx_value value) {
-  u_set(u_get(node, "props"), key, value);
+static inline zx_value u_node_values(zx_value tag, zx_value class_name,
+                                     zx_value children) {
+  zx_value props = zxv_object();
+  if (zxv_length(class_name)) {
+    u_set(props, "className", class_name);
+  }
+  return u_element(tag, props, u_children(children));
 }
 
 /* Forward only the attributes a component accepts, including lazy bindings. */
