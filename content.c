@@ -226,7 +226,7 @@ static void sort_indices(zx_value indices, size_t length) {
 static zx_value list_window(zx_value capture, zx_value arguments) {
   zx_value context = u_at(capture, 0);
   (void)arguments;
-  zx_value props = context, box = zxv_bounds(u_get(props, "id"));
+  zx_value props = context, id = u_get(props, "id"), box = zxv_bounds(id);
   double count_rows = u_num(props, "count"), top = zxv_truth(box) ? u_num(box, "y") : 0;
   double height = u_num(zxv_viewport(), "height");
   zx_value retained = u_read(props, "retain"), row_height = u_get(props, "rowHeight"),
@@ -238,6 +238,14 @@ static zx_value list_window(zx_value capture, zx_value arguments) {
     memo.item = u_get(cache, "item");
     memo.snapshot = u_get(cache, "snapshot");
     if (u_is_function(memo.item)) {
+      /* Both hosts settle bounds before painting. Reserve the full scroll extent
+       * on the measuring pass, so width-dependent snapshots are built only at
+       * the measured size. Retained rows must stay mounted even on this pass. */
+      if (!zxv_truth(box) && zxv_length(id) && zxv_is_number(row_height) &&
+          count_rows > 0 && u_is_function(memo.snapshot) && !u_length(retained)) {
+        u_push(rows, spacer(count_rows * u_value_number(row_height)));
+        return rows;
+      }
       memo.previous = u_get(cache, "entries");
       if (!u_is_object(memo.previous)) {
         memo.previous = zxv_object();
