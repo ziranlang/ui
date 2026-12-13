@@ -326,5 +326,6 @@ static zx_value list_window(zx_value capture, zx_value arguments) {
 zx_value ui_virtual_list(zx_value props) {
   zx_value node = u_node("div", "", u_bind(list_window, props, 0, 0));
   u_attr(node, "id", u_get(props, "id"));
+  u_attr(node, "data-ziran-measure", zxv_string("retain"));
   return node;
 }

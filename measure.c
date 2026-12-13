@@ -85,6 +85,7 @@ zx_value ui_text_width(zx_value id, zx_value text) {
   u_set(context, "text", text);
   zx_value label = u_node("span", "", u_bind(measure_binding, context, WIDTH_TEXT, 0));
   u_attr(label, "id", id);
+  u_attr(label, "data-ziran-measure", zxv_string("retain"));
   zx_value measurements = u_node("div", "ziran-text-width-measurements", label);
   u_attr(measurements, "aria-hidden", zxv_boolean(1));
   u_set(result, "measurements", measurements);
