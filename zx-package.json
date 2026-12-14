@@ -1,6 +1,7 @@
 {
   "format": 1,
   "name": "ziran/ui",
+  "license": "BSD-3-Clause",
   "description": "Interface components such as dialogs, popovers, tooltips and lists.",
   "entries": {
     "animation": {
@@ -70,6 +71,7 @@
     "ziran/time": "latest"
   },
   "assets": [
+    "LICENSE",
     "dialog.css",
     "markdown.css",
     "popover.css",
