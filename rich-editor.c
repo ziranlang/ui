@@ -821,15 +821,7 @@ static void sync_editor(zx_value c) {
   u_set(c, "redo", zxv_array());
 }
 
-static int restore_history(zx_value c, int redo) {
-  const char *key = redo ? "redo" : "history";
-  zx_value history = u_get(c, key);
-  size_t length = u_length(history);
-  if (!length) {
-    return 0;
-  }
-  u_push(u_get(c, redo ? "history" : "redo"), snapshot(c));
-  zx_value save = zxv_method0(history, "pop");
+static int restore_document(zx_value c, zx_value save) {
   u_set(c, "presentation", zxv_undefined());
   zx_value blocks = parse_document(c, u_get(save, "source"));
   size_t active = (size_t)u_min(u_num(save, "active"), u_length(blocks) - 1);
@@ -844,6 +836,18 @@ static int restore_history(zx_value c, int redo) {
   focus_block(c, active,
               (size_t)u_min(caret, u_length(u_get(presented(c, b), "text"))));
   return 1;
+}
+
+static int restore_history(zx_value c, int redo) {
+  const char *key = redo ? "redo" : "history";
+  zx_value history = u_get(c, key);
+  size_t length = u_length(history);
+  if (!length) {
+    return 0;
+  }
+  u_push(u_get(c, redo ? "history" : "redo"), snapshot(c));
+  zx_value save = zxv_method0(history, "pop");
+  return restore_document(c, save);
 }
 
 static size_t offset(zx_value c, const char *key, zx_value text) {
@@ -1009,10 +1013,24 @@ static zx_value event(zx_value capture, zx_value arguments) {
       next = flatten_lines(next);
     }
     if (!equal(next, u_get(presented(context, b), "text"))) {
+      int steady =
+          u_length(u_get(context, "history")) && !u_length(u_get(context, "redo"));
+      size_t before = u_length(u_get(presented(context, b), "text"));
       checkpoint(context);
       if (!edit_line(context, b, next)) {
         finish_line(context);
         replace_text(context, u_at(blocks, active), next);
+      } else if (steady && before && u_length(next) &&
+                 zxv_truth(u_read(props, "deferNativeLayout"))) {
+        // A native text control already paints its caret and composing text.
+        // Refresh immediately at a wrap boundary or when undo/redo changes.
+        double width = u_num(context, "fieldWidth");
+        if (width > 40 && (size_t)(before * 9 / (width - 40)) ==
+                              (size_t)(u_length(next) * 9 / (width - 40))) {
+          zx_value hint = zxv_object();
+          u_set(hint, "nativeTextOnly", zxv_boolean(1));
+          return hint;
+        }
       }
     }
     return zxv_undefined();
@@ -1275,6 +1293,7 @@ static zx_value render(zx_value c) {
   }
   zx_value box = zxv_bounds(u_get(props, "id"));
   double width = zxv_truth(box) ? u_num(box, "width") : 600;
+  u_number(c, "fieldWidth", width);
   for (size_t i = 0; i < u_length(blocks); i++) {
     zx_value b = u_at(blocks, i), kind = u_get(b, "kind"), text = u_get(b, "text"),
              row = zxv_array();
@@ -1397,6 +1416,15 @@ zx_value ui_rich_editor_command(zx_value c, zx_value command, zx_value markdown)
   }
   if (!zxv_is_string(markdown) || !u_length(markdown)) {
     return zxv_boolean(0);
+  }
+  if (u_is(command, "replaceAll") && !zxv_truth(u_read(props, "singleLine"))) {
+    if (equal(markdown, u_get(c, "source"))) {
+      return zxv_boolean(0);
+    }
+    checkpoint(c);
+    zx_value replacement = snapshot(c);
+    u_set(replacement, "source", markdown);
+    return zxv_boolean(restore_document(c, replacement));
   }
   for (size_t i = 0; i < u_length(markdown); i++) {
     if (u_code(markdown, i) == '\n' || u_code(markdown, i) == '\r') {

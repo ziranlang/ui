@@ -16,7 +16,8 @@ export interface RichEditorState {
 /** Retain this state outside reactive child expressions. */
 export const richEditorState = ui_rich_editor_state as () => RichEditorState;
 
-export type RichEditorCommand = "undo" | "redo" | "insert" | "insertBlock";
+export type RichEditorCommand =
+  "undo" | "redo" | "insert" | "insertBlock" | "replaceAll";
 
 export function richEditorCommand(
   state: RichEditorState,
@@ -40,6 +41,8 @@ export interface RichEditorProps {
   singleLine?: boolean;
   toolbar?: boolean;
   revealMarkdown?: boolean;
+  /** Allow a native editor to paint ordinary typing before the next layout. */
+  deferNativeLayout?: boolean;
   fill?: boolean;
   readOnly?: boolean;
   renderBlock?: (markdown: string, index: number) => Element | undefined;
