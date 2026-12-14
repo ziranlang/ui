@@ -71,7 +71,9 @@ static zx_value drag_callback(zx_value capture, zx_value arguments) {
     }
     cancel(state);
     set_signal(state, "active", u_at(arguments, 0));
-    u_set(state, "touch", zxv_boolean(u_is(u_get(event, "pointerType"), "touch")));
+    int pan = u_is(u_get(event, "pointerType"), "touch") &&
+              !zxv_truth(u_get(u_get(state, "options"), "handle"));
+    u_set(state, "touch", zxv_boolean(pan));
     zx_value at = point(u_num(event, "clientX"), u_num(event, "clientY"));
     u_set(state, "origin", at);
     set_signal(state, "point", at);

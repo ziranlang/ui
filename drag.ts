@@ -9,6 +9,8 @@ export interface DragPoint {
 }
 
 interface DragOptions {
+  // Dedicated handles can drag immediately. Content drags wait for a long press.
+  handle?: boolean;
   tap: (id: string) => void;
   move: (id: string, point: DragPoint) => void;
   drop: (id: string, point: DragPoint) => void;
