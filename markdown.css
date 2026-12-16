@@ -46,3 +46,194 @@
 .ziran-markdown-rule {
   margin: 0.5rem 0;
 }
+
+.ziran-markdown-document {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 1rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.ziran-markdown-document p,
+.ziran-markdown-document ul,
+.ziran-markdown-document ol,
+.ziran-markdown-document blockquote,
+.ziran-markdown-document pre,
+.ziran-markdown-document dl,
+.ziran-markdown-document .ziran-markdown-table {
+  margin: 0 0 1rem;
+}
+
+.ziran-markdown-document h1,
+.ziran-markdown-document h2,
+.ziran-markdown-document h3,
+.ziran-markdown-document h4,
+.ziran-markdown-document h5,
+.ziran-markdown-document h6 {
+  margin: 1.5rem 0 0.75rem;
+  line-height: 1.25;
+  font-weight: 700;
+}
+
+.ziran-markdown-document h1 {
+  font-size: 2rem;
+}
+
+.ziran-markdown-document h2 {
+  font-size: 1.5rem;
+}
+
+.ziran-markdown-document h3 {
+  font-size: 1.25rem;
+}
+
+.ziran-markdown-document h4,
+.ziran-markdown-document h5,
+.ziran-markdown-document h6 {
+  font-size: 1rem;
+}
+
+.ziran-markdown-document > :first-child {
+  margin-top: 0;
+}
+
+.ziran-markdown-document > :last-child {
+  margin-bottom: 0;
+}
+
+.ziran-markdown-document a {
+  color: var(--ziran-markdown-link, #5373c8);
+  text-decoration: underline;
+}
+
+.ziran-markdown-document strong,
+.ziran-markdown-document b {
+  font-weight: 700;
+}
+
+.ziran-markdown-document em,
+.ziran-markdown-document i {
+  font-style: italic;
+}
+
+.ziran-markdown-document del,
+.ziran-markdown-document s {
+  text-decoration: line-through;
+}
+
+.ziran-markdown-document ul,
+.ziran-markdown-document ol {
+  padding-left: 1.75rem;
+}
+
+.ziran-markdown-document ul {
+  list-style-type: disc;
+}
+
+.ziran-markdown-document ul ul {
+  list-style-type: circle;
+}
+
+.ziran-markdown-document ul ul ul {
+  list-style-type: square;
+}
+
+.ziran-markdown-document ol {
+  list-style-type: decimal;
+}
+
+.ziran-markdown-document li {
+  display: list-item;
+}
+
+.ziran-markdown-document li > ul,
+.ziran-markdown-document li > ol {
+  margin-bottom: 0;
+}
+
+.ziran-markdown-document li > p {
+  margin-bottom: 0.5rem;
+}
+
+.ziran-markdown-document li:has(> input[type="checkbox"]),
+.ziran-markdown-document li:has(> p > input[type="checkbox"]) {
+  list-style-type: none;
+}
+
+.ziran-markdown-document input[type="checkbox"] {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  margin: 0 0.4rem 0 0;
+  vertical-align: middle;
+}
+
+.ziran-markdown-document code,
+.ziran-markdown-document pre,
+.ziran-markdown-document kbd,
+.ziran-markdown-document samp {
+  font-family: monospace;
+}
+
+.ziran-markdown-document code {
+  padding: 0.1rem 0.3rem;
+  border-radius: 4px;
+  background: var(--ziran-markdown-code, rgba(127, 127, 127, 0.12));
+  font-size: 0.875em;
+}
+
+.ziran-markdown-document pre {
+  padding: 1rem;
+  overflow-x: auto;
+  white-space: pre;
+  border-radius: 6px;
+  background: var(--ziran-markdown-code, rgba(127, 127, 127, 0.12));
+}
+
+.ziran-markdown-document pre code {
+  padding: 0;
+  background: transparent;
+  white-space: pre;
+}
+
+.ziran-markdown-document blockquote {
+  padding: 0 1rem;
+  border-left: 3px solid var(--ziran-markdown-divider, #9a9a9a);
+  color: var(--ziran-markdown-muted, inherit);
+}
+
+.ziran-markdown-document blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.ziran-markdown-document .ziran-markdown-table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.ziran-markdown-document table {
+  border-collapse: collapse;
+}
+
+.ziran-markdown-document td,
+.ziran-markdown-document th {
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--ziran-markdown-divider, #9a9a9a);
+}
+
+.ziran-markdown-document th {
+  font-weight: 700;
+}
+
+.ziran-markdown-document img {
+  max-width: 100%;
+  height: auto;
+  vertical-align: middle;
+}
+
+.ziran-markdown-document hr {
+  margin: 1.5rem 0;
+  border: 0;
+  border-top: 1px solid var(--ziran-markdown-divider, #9a9a9a);
+}

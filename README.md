@@ -336,3 +336,58 @@ and deliver the Markdown through `onInput`.
 
 `renderBlock(markdown, index)` can supply a preview for a block. Selecting a
 preview in an editable document exposes the block's source.
+
+## Read a Markdown document
+
+`MarkdownView` in `ui/markdown` renders a complete source document with the
+existing CommonMark/GFM grammar in `text/markdown_format`. GFM is enabled by
+default; pass `options={{gfm:false}}` for CommonMark. `MarkdownDocumentView`
+accepts a previously parsed `MarkdownDocument` and uses its recorded options
+without changing the nodes. `MarkdownLineView` retains its editor-line API.
+
+Source views share a least-recently-used cache of inert parsed fragments,
+keyed by the exact source and normalized Markdown options. It retains at most
+eight documents and 262,144 text units across source, fragment strings and
+a per-node allowance. Larger documents render without retention. URL and image
+resolvers and click handlers run freshly for every view, including cache hits.
+
+```tsx
+import { MarkdownView } from "ziran/ui/markdown";
+
+<MarkdownView source={readme} className="project-description"
+  resolveUrl={(href, kind) => resolveReadmeUrl(href, kind)}
+  onLink={(href) => openProjectLink(href)}
+  resolveImage={(src) => projectImage(src)} />;
+```
+
+The view creates ordinary ZX elements for headings, paragraphs, nested and
+ordered lists, read-only task boxes, tables, quotes, fenced code, inline marks,
+links and images. Reference destinations and HTML entities come from the shared
+format core. Tables and code can scroll horizontally inside a narrow screen.
+Document typography and spacing live in `markdown.css` and inherit the host's
+text color. Override `--ziran-markdown-link`, `--ziran-markdown-muted`,
+`--ziran-markdown-code` and `--ziran-markdown-divider` to follow the app theme.
+
+Raw HTML follows the same shared HTML fragment parser used by native documents.
+The view projects document content, including `details`, `summary`, `kbd`,
+images and tables. It does not project scripts, stylesheets, embedded browsing
+contexts, app/window tags or HTML event attributes. An HTML width, height or
+alignment is translated to CSS before the author's inline declarations.
+
+`resolveUrl(href, kind)` resolves link and image destinations against the actual
+source document's location. The optional `onLink` receives the resolved href
+and consumes its click; otherwise the host handles the ordinary anchor.
+Relative and fragment references, HTTP(S), mailto and telephone links are
+activatable; other schemes retain their label without an active destination.
+`resolveImage` receives the resolved image URL and returns an existing packed
+`Resource` or live `ImageHandle`. The caller owns loading and lifetime.
+Without it, `src` remains the resolved string: native ZX requires that string
+to identify an image packed with the program, while a browser uses its normal
+URL image loader. Native ZX does not fetch an HTTP URL or arbitrary file path
+through an `img` string. Supply the actual image handle for dynamic READMEs.
+
+Reuse decision: retain the existing BSD UI element builder and editor-line
+renderer; call the public text grammar (the attributed MIT Marked C port and
+CommonMark/GFM policy) and its neutral HTML fragment parser. No Markdown or
+HTML grammar is copied into this component, and no browser or WebView is used
+to render its native UI.

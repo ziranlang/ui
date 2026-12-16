@@ -25,7 +25,7 @@
       "kind": "library"
     },
     "markdown": {
-      "source": "markdown.tsx",
+      "source": "markdown.c",
       "kind": "library"
     },
     "popover": {
@@ -67,8 +67,8 @@
   },
   "dependencies": {
     "ziran/scroll": "08458ff4afead54059abae911fed14f1023d89fe",
-    "ziran/text": "latest",
-    "ziran/time": "latest"
+    "ziran/text": "a1cb6e02531823ff030290934c80c97f9be887eb",
+    "ziran/time": "d921beb02bdbb6c57f8092a7e1be1ee8b2b041c9"
   },
   "assets": [
     "LICENSE",
