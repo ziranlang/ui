@@ -171,7 +171,13 @@ static zx_value document_node(zx_value node, zx_value options) {
   } else if (u_is(tag, "img")) {
     zx_value src = resolved_url(options, u_get(attributes, "src"), "image");
     zx_value image = u_get(options, "resolveImage");
-    u_set(props, "src", u_is_function(image) ? zxv_call1(image, src) : src);
+    zx_value source = u_is_function(image) ? zxv_call1(image, src) : src;
+    /* Async owners return a nullish source until the real image is ready.
+     * Do not create an invalid host image or retain this callback result. */
+    if (u_is_undefined(source) || u_is_null(source)) {
+      return zxv_undefined();
+    }
+    u_set(props, "src", source);
     u_set(props, "alt", u_get(attributes, "alt"));
   }
   zx_value element =

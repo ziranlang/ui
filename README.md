@@ -381,6 +381,10 @@ Relative and fragment references, HTTP(S), mailto and telephone links are
 activatable; other schemes retain their label without an active destination.
 `resolveImage` receives the resolved image URL and returns an existing packed
 `Resource` or live `ImageHandle`. The caller owns loading and lifetime.
+Return `null` or `undefined` while loading, then rerender when the actual image
+is available. Pending images emit no host image element; surrounding content
+remains visible. Resolver results are evaluated again on every render, even
+when the parsed document is cached.
 Without it, `src` remains the resolved string: native ZX requires that string
 to identify an image packed with the program, while a browser uses its normal
 URL image loader. Native ZX does not fetch an HTTP URL or arbitrary file path

@@ -14,8 +14,9 @@ export interface MarkdownDocumentViewOptions {
   onLink?: (href: string) => void;
   /** Resolve README-relative destinations using the source document's location. */
   resolveUrl?: (href: string, kind: "link" | "image") => string;
-  /** Supply a live or packed image for a resolved destination. */
-  resolveImage?: (src: string) => Resource | ImageHandle;
+  /** Supply a live or packed image; return null/undefined while loading.
+   * Rerender when ready. Pending results never become host image sources. */
+  resolveImage?: (src: string) => Resource | ImageHandle | null | undefined;
 }
 
 export interface MarkdownViewProps extends MarkdownDocumentViewOptions {
