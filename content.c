@@ -256,9 +256,7 @@ static zx_value list_window(zx_value capture, zx_value arguments) {
   double previous_end = 0, total = 0;
   if (zxv_is_number(row_height)) {
     double h = u_value_number(row_height);
-    /* Keep a screen of rows on each side so a fast pan never reveals
-     * unrendered space before the next update. */
-    zx_value range = row_window(count_rows, h, top, height, u_max(2, ceil(height / h)));
+    zx_value range = row_window(count_rows, h, top, height, 2);
     size_t first = (size_t)u_num(range, "first"), end = (size_t)u_num(range, "end");
     if (!u_length(retained)) {
       for (size_t i = first; i < end; i++) {
