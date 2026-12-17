@@ -9,10 +9,12 @@ export interface PopoverProps {
   anchor?: string;
   position?: () => { x: number; y: number };
   open: () => boolean;
-  onClose: () => void;
+  onClose?: () => void;
   placement?: PopoverPlacement;
   width?: number | (() => number);
   className?: string;
+  /** Floating content stays above dialogs and ignores outside/Escape dismissal. */
+  persistent?: boolean;
   children?: unknown;
 }
 

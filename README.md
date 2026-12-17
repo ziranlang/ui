@@ -202,8 +202,14 @@ otherwise a component can use `focus(id)` for its own keyboard model. Long
 surfaces scroll within the viewport. A popover inside a modal remains within
 that modal's focus boundary.
 
+Use `persistent` for floating players that must remain above dialogs. These
+surfaces accept pointer input without dismissing the dialog, ignore outside
+presses and Escape, and stay out of the dialog's keyboard focus cycle. The host
+controls their open state; `onClose` is optional for this mode. Native and web
+use the same layer ordering and dismissal policy.
+
 The controlled intrinsic contract is `popover="manual"`, `popoverOpen`,
-`popoverAnchor`, `popoverPlacement` and the zero-argument `onDismiss` close
+`popoverAnchor`, `popoverPlacement`, `popoverPersistent` and the zero-argument `onDismiss` close
 request. The browser uses `showPopover`/`hidePopover`; native uses its top layer.
 These host attributes are explicit framework controls. HTML automatic/hint
 popovers, `popovertarget` and the imperative HTML popover API are not implemented

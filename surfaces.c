@@ -61,6 +61,7 @@ zx_value ui_popover(zx_value props) {
   u_attr(node, "popover", zxv_string("manual"));
   u_attr(node, "popoverOpen", u_bind(surface_binding, props, POPOVER_OPEN, 0));
   u_attr(node, "popoverAnchor", u_get(props, "anchor"));
+  u_attr(node, "popoverPersistent", u_get(props, "persistent"));
   zx_value placement = u_get(props, "placement");
   u_attr(node, "popoverPlacement",
          u_is_undefined(placement) || u_is_null(placement) ? zxv_string("bottom-start")
