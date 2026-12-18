@@ -198,8 +198,8 @@ static zx_value document_nodes(zx_value nodes, zx_value options) {
 
 static zx_value document_fragment(zx_value document) {
   zx_value html =
-      zxv_call1(zxv_import("../text/markdown_format.c", "renderHtml"), document);
-  return zxv_call1(zxv_import("../text/html_format.c", "parseFragment"), html);
+      zxv_call1(zxv_import("ziran/text/markdown_format.c", "renderHtml"), document);
+  return zxv_call1(zxv_import("ziran/text/html_format.c", "parseFragment"), html);
 }
 
 /* Retain only inert parser output, never callbacks or caller-owned documents.
@@ -276,7 +276,7 @@ static zx_value cached_fragment(zx_value source, zx_value dialect) {
     }
   }
   zx_value document = zxv_call2(
-      zxv_import("../text/markdown_format.c", "parseDocument"), source, dialect);
+      zxv_import("ziran/text/markdown_format.c", "parseDocument"), source, dialect);
   zx_value fragment = document_fragment(document);
   size_t units = u_length(source) + fragment_units(u_get(fragment, "children"));
   if (units > DOCUMENT_CACHE_UNITS) {
