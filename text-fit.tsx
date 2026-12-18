@@ -1,8 +1,10 @@
 import { ui_fit_text } from "./measure.c";
 import type { Element } from "ziran";
 import { chooseTextFit } from "../text/fit";
-import type { TextFit } from "../text/fit";
 import "./text-fit.css";
+
+/** One fit outcome, as the shared text module's chooseTextFit returns it. */
+type TextFit = ReturnType<typeof chooseTextFit>;
 
 interface FittedText {
   measurements: Element;
