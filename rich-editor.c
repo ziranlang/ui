@@ -763,8 +763,14 @@ static void replace_text(zx_value c, zx_value b, zx_value next) {
          u_code(old, a - suffix - 1) == u_code(next, z - suffix - 1)) {
     suffix++;
   }
-  if (z - prefix - suffix == 1 && u_code(next, prefix) == '\n' &&
-      !u_is(u_get(b, "kind"), "code") &&
+  // Native input methods can submit CRLF as one replacement. Route it
+  // through the same structural edit as an Enter key, including selection.
+  size_t inserted_length = z - prefix - suffix;
+  int newline =
+      (inserted_length == 1 && u_code(next, prefix) == '\n') ||
+      ((inserted_length == 1 || inserted_length == 2) && u_code(next, prefix) == '\r' &&
+       (inserted_length == 1 || u_code(next, prefix + 1) == '\n'));
+  if (newline && !u_is(u_get(b, "kind"), "code") &&
       !zxv_truth(u_read(u_get(c, "props"), "singleLine"))) {
     split_block(c, b, (size_t)u_num(c, "active"), prefix, a - suffix);
     return;
@@ -945,6 +951,13 @@ static zx_value event(zx_value capture, zx_value arguments) {
   zx_value props = u_get(context, "props"), blocks = u_get(context, "blocks");
   if (op == RE_KEY) {
     zx_value key = u_at(arguments, 0);
+    // Inside a line the native control owns deletion, including composition
+    // and selected ranges. Only a collapsed caret at zero can join blocks.
+    if (u_is(u_get(key, "key"), "Backspace") &&
+        (size_t)index == (size_t)u_num(context, "active") &&
+        (u_num(context, "anchor") || u_num(context, "caret"))) {
+      return zxv_boolean(0);
+    }
     if (!zxv_truth(u_get(key, "ctrlKey")) && u_length(u_get(key, "key")) == 1) {
       return zxv_boolean(0);
     }
@@ -1352,7 +1365,7 @@ static zx_value render(zx_value c) {
      * The native input scrolls if a paragraph exceeds the visible editor. */
     size_t wraps = width > 40 ? (size_t)(u_length(text) * 9 / (width - 40)) : 0;
     double row_height = u_is(kind, "heading") ? 32 : 26;
-    double height = u_min(320, (line_count + wraps) * row_height + 8);
+    double height = u_min(320, (line_count + wraps) * row_height + (fill ? 0 : 8));
     if (u_is(kind, "quote")) {
       // The final field fills the blank writing area. Keep the rule alongside
       // the quoted text without reducing the field's touch target.
