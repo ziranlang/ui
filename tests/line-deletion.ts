@@ -75,6 +75,44 @@ function join(source: string, index: number, after: string, caret: number) {
   e.expect(after, index - 1, caret);
 }
 
+function longJoins() {
+  const paragraph = "A longer pasted paragraph with text to delete. ".repeat(60);
+  const e = editor("");
+  e.select(0, 0);
+  e.field(0).onInput(paragraph);
+  e.expect(paragraph, 0, paragraph.length);
+  for (let cycle = 0; cycle < 12; cycle++) {
+    const count = 30 + (cycle % 3) * 40;
+    const tail = cycle % 2 ? "remaining text" : "";
+    let source = paragraph;
+    for (let i = 0; i < count; i++) {
+      if (!tail) {
+        e.press("Enter");
+      }
+      source += tail && i % 3 === 0 ? "\r\n" : "\n";
+    }
+    if (tail) {
+      e.field(0).onInput(source + tail);
+      e.select(count, 0);
+    }
+    for (let i = count; i > 0; i--) {
+      e.expect(source + tail, i, 0);
+      const field = e.field(i);
+      if (field.id !== "body-block-" + i || field.value !== tail) {
+        throw new Error("stale rendered paragraph");
+      }
+      e.press("Backspace");
+      source = source.slice(0, tail && (i - 1) % 3 === 0 ? -2 : -1);
+    }
+    e.expect(paragraph + tail, 0, paragraph.length);
+    if (tail) {
+      e.field(0).onInput(paragraph);
+      e.select(0, paragraph.length);
+    }
+  }
+  print("long mixed joins passed");
+}
+
 export function main() {
   join("left\nright", 1, "leftright", 4);
   join("left\n\nright", 1, "left\nright", 4);
@@ -163,4 +201,5 @@ export function main() {
   join("__bold__\r\n\r\nnext", 1, "__bold__\r\nnext", 4);
   join("one\r\n\r\n", 2, "one\r\n", 0);
   print("CRLF joins passed");
+  longJoins();
 }
