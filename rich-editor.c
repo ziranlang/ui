@@ -158,6 +158,27 @@ static zx_value parse(zx_value source, int single, int custom, zx_value fn) {
             }
           }
         }
+        // Only a literal final run can shrink without shifting later styles.
+        // Validate its source spelling before using display offsets in Markdown.
+        if (!single && (j || mark) && j + 1 == u_length(spans) &&
+            u_is(kind, "paragraph") && !zxv_is_array(u_get(line, "syntax")) &&
+            mark != LINK) {
+          size_t close = mark == STRONG || mark == STRIKE ? 2
+                         : mark == (STRONG | EMPHASIS)    ? 3
+                         : mark                           ? 1
+                                                          : 0;
+          size_t length = u_length(raw), units = u_length(part);
+          unsigned delimiter = length ? u_code(raw, length - 1) : 0;
+          int matches =
+              !close || (mark == CODE     ? delimiter == '`'
+                         : mark == STRIKE ? delimiter == '~'
+                                          : delimiter == '*' || delimiter == '_');
+          if (matches && length >= units + close && units &&
+              equal(slice(raw, length - units - close, length - close), part)) {
+            u_number(b, "tailStart", u_length(text));
+            u_number(b, "tailClose", close);
+          }
+        }
         text = join(text, part);
         for (size_t k = 0; k < u_length(part); k++) {
           u_push(marks, zxv_number(mark));
@@ -439,6 +460,12 @@ static zx_value source(zx_value context) {
   return zxv_method1(lines, "join", zxv_string("\n"));
 }
 
+static void clear_line_cache(zx_value c) {
+  u_set(c, "editedBlock", zxv_undefined());
+  u_set(c, "prefix", zxv_undefined());
+  u_set(c, "suffix", zxv_undefined());
+}
+
 static void emit(zx_value c) {
   if (zxv_truth(u_read(u_get(c, "props"), "revealMarkdown")) ||
       zxv_truth(u_read(u_get(c, "props"), "deferNativeLayout"))) {
@@ -455,11 +482,7 @@ static void emit(zx_value c) {
       }
     }
   }
-  zx_value view = u_get(c, "presentation");
-  if (u_is_object(view)) {
-    u_set(view, "prefix", zxv_undefined());
-    u_set(view, "suffix", zxv_undefined());
-  }
+  clear_line_cache(c);
   zx_value text = source(c);
   u_set(c, "source", text);
   zxv_call1(u_get(u_get(c, "props"), "onInput"), text);
@@ -611,6 +634,31 @@ static void finish_line(zx_value c) {
   u_set(view, "pending", zxv_boolean(0));
 }
 
+static void publish_line(zx_value c, zx_value b, zx_value next) {
+  // Neighbouring lines are immutable until a structural edit calls emit().
+  // Capture the two sides once, even when editing in a very long document.
+  zx_value markdown = next, blocks = u_get(c, "blocks");
+  if (u_length(blocks) > 1) {
+    zx_value prefix = u_get(c, "prefix"), suffix = u_get(c, "suffix");
+    if (!zxv_equal(u_get(c, "editedBlock"), b)) {
+      zx_value previous = u_get(c, "source");
+      size_t active = (size_t)u_num(c, "active"), start = 0;
+      for (size_t i = 0; i < active; i++) {
+        start += u_length(serialize_block(u_at(blocks, i))) + 1;
+      }
+      prefix = slice(previous, 0, start);
+      suffix = slice(previous, start + u_length(u_get(b, "raw")), u_length(previous));
+      u_set(c, "editedBlock", b);
+      u_set(c, "prefix", prefix);
+      u_set(c, "suffix", suffix);
+    }
+    markdown = join(join(prefix, next), suffix);
+  }
+  u_set(b, "raw", next);
+  u_set(c, "source", markdown);
+  zxv_call1(u_get(u_get(c, "props"), "onInput"), markdown);
+}
+
 static int edit_line(zx_value c, zx_value b, zx_value next) {
   zx_value view = presented(c, b);
   if (zxv_equal(view, b) || zxv_truth(u_get(c, "typingSet")) ||
@@ -625,29 +673,83 @@ static int edit_line(zx_value c, zx_value b, zx_value next) {
   caret = u_min(u_length(next), u_max(0, caret));
   u_number(c, "anchor", caret);
   u_number(c, "caret", caret);
-  // Neighbouring lines are immutable until a structural edit calls emit().
-  // Capture the two sides once, even when editing in a very long document.
-  zx_value markdown = next, blocks = u_get(c, "blocks");
-  if (u_length(blocks) > 1) {
-    zx_value prefix = u_get(view, "prefix"), suffix = u_get(view, "suffix");
-    if (!zxv_is_string(prefix)) {
-      zx_value previous = u_get(c, "source");
-      size_t active = (size_t)u_num(c, "active"), start = 0;
-      for (size_t i = 0; i < active; i++) {
-        start += u_length(serialize_block(u_at(blocks, i))) + 1;
-      }
-      prefix = slice(previous, 0, start);
-      suffix = slice(previous, start + u_length(old), u_length(previous));
-      u_set(view, "prefix", prefix);
-      u_set(view, "suffix", suffix);
-    }
-    markdown = join(join(prefix, next), suffix);
-  }
   u_set(view, "text", next);
   u_set(view, "pending", zxv_boolean(1));
-  u_set(b, "raw", next);
-  u_set(c, "source", markdown);
-  zxv_call1(u_get(u_get(c, "props"), "onInput"), markdown);
+  publish_line(c, b, next);
+  return 1;
+}
+
+/* Verify the native replacement against the selection. Composition, mark
+ * boundaries and edits that could expose Markdown punctuation use replace_text. */
+static int delete_tail(zx_value c, zx_value b, zx_value next) {
+  if (!zxv_is_number(u_get(b, "tailStart")) || zxv_truth(u_get(b, "dirty")) ||
+      zxv_truth(u_get(c, "typingSet")) || zxv_is_array(u_get(b, "syntax")) ||
+      !zxv_truth(u_read(u_get(c, "props"), "deferNativeLayout"))) {
+    return 0;
+  }
+  zx_value old = u_get(b, "text"), raw = u_get(b, "raw");
+  size_t length = u_length(old), units = u_length(next);
+  size_t end = (size_t)u_num(c, "caret");
+  if (units >= length || end > length || end != u_num(c, "anchor") ||
+      end < length - units) {
+    return 0;
+  }
+  size_t count = length - units, start = end - count;
+  if (start <= u_num(b, "tailStart") ||
+      !equal(next, join(slice(old, 0, start), slice(old, end, length)))) {
+    return 0;
+  }
+  // Keep emphasis delimiters adjacent to text, and avoid joining two markers.
+  unsigned left = u_code(old, start - 1);
+  unsigned right = end == length ? 0 : u_code(old, end);
+  size_t close = (size_t)u_num(b, "tailClose");
+  size_t padding = (size_t)u_num(b, "tailPadding");
+  if ((!padding && close && end == length &&
+       (left < ' ' || left == '\\' || left == u_code(raw, u_length(raw) - 1))) ||
+      (end < length &&
+       (left == '\\' || left == '*' || left == '_' || left == '`' || left == '~' ||
+        left == '[' || left == ']' || right == '*' || right == '_' || right == '`' ||
+        right == '~' || right == '[' || right == ']'))) {
+    return 0;
+  }
+  zx_value markdown;
+  if (padding) {
+    if (end != length || count > padding) {
+      return 0;
+    }
+    markdown = slice(raw, 0, u_length(raw) - count);
+    u_number(b, "tailPadding", padding - count);
+  } else {
+    size_t to = u_length(raw) - close - (length - end);
+    markdown = join(slice(raw, 0, to - count), slice(raw, to, u_length(raw)));
+    // Keep trailing spaces outside the closing delimiter, just as serialize_block
+    // does. Remember them so the next Backspace removes only the space.
+    if (close && end == length && left == ' ') {
+      size_t last = start;
+      while (last && u_code(old, last - 1) == ' ') {
+        last--;
+      }
+      if (last <= u_num(b, "tailStart") || u_code(old, last - 1) == '\\' ||
+          u_code(old, last - 1) == u_code(raw, to)) {
+        return 0;
+      }
+      padding = start - last;
+      markdown =
+          join(join(slice(raw, 0, to - count - padding), slice(raw, to, u_length(raw))),
+               slice(old, last, start));
+      u_number(b, "tailPadding", padding);
+      for (size_t i = last; i < start; i++) {
+        zxv_set(u_get(b, "marks"), zxv_number(i), zxv_number(0));
+      }
+    }
+  }
+  zxv_method2(u_get(b, "marks"), "splice", zxv_number(start), zxv_number(count));
+  zxv_method2(u_get(b, "links"), "splice", zxv_number(start), zxv_number(count));
+  u_set(b, "text", next);
+  u_set(b, "formatted", zxv_undefined());
+  u_number(c, "anchor", start);
+  u_number(c, "caret", start);
+  publish_line(c, b, markdown);
   return 1;
 }
 
@@ -833,6 +935,7 @@ static void sync_editor(zx_value c) {
     return;
   }
   u_set(c, "presentation", zxv_undefined());
+  clear_line_cache(c);
   u_set(c, "source", external);
   u_set(c, "blocks", parse_document(c, external));
   u_number(c, "active", 0);
@@ -1046,7 +1149,7 @@ static zx_value event(zx_value capture, zx_value arguments) {
           u_length(u_get(context, "history")) && !u_length(u_get(context, "redo"));
       size_t before = u_length(u_get(presented(context, b), "text"));
       checkpoint(context);
-      if (!edit_line(context, b, next)) {
+      if (!edit_line(context, b, next) && !delete_tail(context, b, next)) {
         finish_line(context);
         replace_text(context, u_at(blocks, active), next);
       } else if (steady && before && u_length(next) &&
@@ -1108,6 +1211,20 @@ static zx_value event(zx_value capture, zx_value arguments) {
       u_set(context, "presentation", zxv_undefined());
       zx_value previous = u_at(blocks, active - 1), old = u_get(previous, "text");
       size_t position = u_length(old);
+      // Removing an empty final field only drops its separator. In particular,
+      // do not reserialize or normalize a long styled paragraph above it.
+      zx_value document = u_get(context, "source");
+      if (active + 1 == u_length(blocks) && !u_length(text) &&
+          u_is(u_get(b, "raw"), "") && !zxv_truth(u_get(b, "dirty")) &&
+          u_length(document) && u_code(document, u_length(document) - 1) == '\n') {
+        zxv_method0(blocks, "pop");
+        clear_line_cache(context);
+        zx_value shortened = slice(document, 0, u_length(document) - 1);
+        u_set(context, "source", shortened);
+        zxv_call1(u_get(props, "onInput"), shortened);
+        focus_block(context, active - 1, position);
+        return zxv_boolean(1);
+      }
       u_set(previous, "text", join(old, text));
       zx_value marks = u_get(previous, "marks"), links = u_get(previous, "links");
       for (size_t i = 0; i < u_length(text); i++) {
@@ -1115,13 +1232,7 @@ static zx_value event(zx_value capture, zx_value arguments) {
         u_push(links, u_at(u_get(b, "links"), i));
       }
       u_set(previous, "dirty", zxv_boolean(1));
-      zx_value next = zxv_array();
-      for (size_t i = 0; i < u_length(blocks); i++) {
-        if (i != active) {
-          u_push(next, u_at(blocks, i));
-        }
-      }
-      u_set(context, "blocks", next);
+      zxv_method2(blocks, "splice", zxv_number(active), zxv_number(1));
       emit(context);
       focus_block(context, active - 1, position);
       return zxv_boolean(1);
@@ -1320,12 +1431,13 @@ static zx_value render(zx_value c) {
   if (u_is_undefined(toolbar) || zxv_truth(toolbar)) {
     u_push(children, render_toolbar(c, props, blocks, active, read_only));
   }
-  zx_value box = zxv_bounds(u_get(props, "id"));
+  zx_value box = zxv_truth(u_get(zxv_ui_capabilities(), "bounds"))
+                     ? zxv_bounds(u_get(props, "id"))
+                     : zxv_undefined();
   double width = zxv_truth(box) ? u_num(box, "width") : 600;
   u_number(c, "fieldWidth", width);
   for (size_t i = 0; i < u_length(blocks); i++) {
-    zx_value b = u_at(blocks, i), kind = u_get(b, "kind"), text = u_get(b, "text"),
-             row = zxv_array();
+    zx_value b = u_at(blocks, i);
     zx_value preview = u_is_function(custom)
                            ? zxv_call2(custom, serialize_block(b), zxv_number(i))
                            : zxv_undefined();
@@ -1338,6 +1450,19 @@ static zx_value render(zx_value c) {
       u_push(rows, wrapper);
       continue;
     }
+    // A clean inactive row has immutable content. Its callbacks capture the
+    // index, so a split or join invalidates every shifted row automatically.
+    int cacheable = fill && !read_only && i != active && i + 1 < u_length(blocks) &&
+                    !zxv_truth(u_get(b, "dirty"));
+    zx_value cached = u_get(b, "row");
+    if (cacheable && u_is_object(cached) && u_num(b, "rowIndex") == i &&
+        zxv_equal(u_get(b, "rowId"), u_get(props, "id")) &&
+        zxv_equal(u_get(b, "rowLabel"), u_get(props, "label")) &&
+        zxv_equal(u_get(b, "rowSource"), u_get(b, "raw"))) {
+      u_push(rows, cached);
+      continue;
+    }
+    zx_value kind = u_get(b, "kind"), text = u_get(b, "text"), row = zxv_array();
     zx_value view = i == active && !read_only ? presented(c, b) : b;
     int revealing = !zxv_equal(view, b);
     if (revealing) {
@@ -1390,13 +1515,14 @@ static zx_value render(zx_value c) {
       // the quoted text without reducing the field's touch target.
       zx_value rule = u_node("span", "ziran-rich-quote", zxv_undefined());
       u_attr(rule, "aria-hidden", zxv_boolean(1));
-      u_attr(rule, "style", fill ? zxv_string("align-self:stretch;")
-                                  : u_pixels("height:", height, "px;"));
+      u_attr(rule, "style",
+             fill ? zxv_string("align-self:stretch;")
+                  : u_pixels("height:", height, "px;"));
       u_push(row, rule);
     }
     int last = fill && i + 1 == u_length(blocks) && !zxv_truth(preview);
-    zx_value style = fill ? zxv_string("field-sizing:content;")
-                          : u_pixels("height:", height, "px;");
+    zx_value style =
+        fill ? zxv_string("field-sizing:content;") : u_pixels("height:", height, "px;");
     if (u_is(kind, "heading")) {
       double level = u_num(b, "level");
       style = join(style, u_pixels("font-size:",
@@ -1413,9 +1539,16 @@ static zx_value render(zx_value c) {
     }
     u_attr(input, "onKeyDown", u_bind(event, c, RE_KEY, (int)i));
     u_push(row, input);
-    u_push(rows,
-           u_node("div", last ? "ziran-rich-row ziran-rich-last-row" : "ziran-rich-row",
-                  row));
+    zx_value wrapper = u_node(
+        "div", last ? "ziran-rich-row ziran-rich-last-row" : "ziran-rich-row", row);
+    u_push(rows, wrapper);
+    if (cacheable) {
+      u_set(b, "row", wrapper);
+      u_number(b, "rowIndex", i);
+      u_set(b, "rowId", u_get(props, "id"));
+      u_set(b, "rowLabel", u_get(props, "label"));
+      u_set(b, "rowSource", u_get(b, "raw"));
+    }
     if (zxv_truth(preview)) {
       u_push(rows, u_node("div", "ziran-rich-preview", preview));
     }
