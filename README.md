@@ -310,6 +310,9 @@ line containing the caret, including heading, list and inline markers. Moving
 to another line restores the previous line's formatting. Typing `**bold**` or
 inserting a timestamp preserves the Markdown in storage.
 
+With `fill={true}`, paragraphs use the measured line breaks of the native field.
+The last field extends into the remaining writing area.
+
 Set `toolbar={false}` to edit directly without formatting buttons. The optional
 toolbar applies bold, italic, inline code and strikeout to the selected range.
 Ctrl+B and Ctrl+I apply inline marks. Ctrl+Z and Ctrl+Y restore

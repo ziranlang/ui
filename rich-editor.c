@@ -1354,28 +1354,33 @@ static zx_value render(zx_value c) {
     if (i == 0 && u_length(blocks) == 1) {
       u_attr(input, "placeholder", u_get(props, "placeholder"));
     }
-    size_t line_count = 1;
-    double newline = zxv_as_number(zxv_method1(text, "indexOf", zxv_string("\n")));
-    while (newline >= 0) {
-      line_count++;
-      newline = zxv_as_number(
-          zxv_method2(text, "indexOf", zxv_string("\n"), zxv_number(newline + 1)));
+    /* Full-document fields share the host's wrap measurement with the caret.
+     * Estimating a row per N letters inserts phantom lines for narrow glyphs. */
+    double height = 0;
+    if (!fill) {
+      size_t line_count = 1;
+      double newline = zxv_as_number(zxv_method1(text, "indexOf", zxv_string("\n")));
+      while (newline >= 0) {
+        line_count++;
+        newline = zxv_as_number(
+            zxv_method2(text, "indexOf", zxv_string("\n"), zxv_number(newline + 1)));
+      }
+      size_t wraps = width > 40 ? (size_t)(u_length(text) * 9 / (width - 40)) : 0;
+      double row_height = u_is(kind, "heading") ? 32 : 26;
+      height = u_min(320, (line_count + wraps) * row_height + 8);
     }
-    /* Grow wrapped blocks from the actual field width, using conservative rows.
-     * The native input scrolls if a paragraph exceeds the visible editor. */
-    size_t wraps = width > 40 ? (size_t)(u_length(text) * 9 / (width - 40)) : 0;
-    double row_height = u_is(kind, "heading") ? 32 : 26;
-    double height = u_min(320, (line_count + wraps) * row_height + (fill ? 0 : 8));
     if (u_is(kind, "quote")) {
       // The final field fills the blank writing area. Keep the rule alongside
       // the quoted text without reducing the field's touch target.
       zx_value rule = u_node("span", "ziran-rich-quote", zxv_undefined());
       u_attr(rule, "aria-hidden", zxv_boolean(1));
-      u_attr(rule, "style", u_pixels("height:", height, "px;"));
+      u_attr(rule, "style", fill ? zxv_string("align-self:stretch;")
+                                  : u_pixels("height:", height, "px;"));
       u_push(row, rule);
     }
     int last = fill && i + 1 == u_length(blocks) && !zxv_truth(preview);
-    zx_value style = u_pixels(last ? "min-height:" : "height:", height, "px;");
+    zx_value style = fill ? zxv_string("field-sizing:content;")
+                          : u_pixels("height:", height, "px;");
     if (u_is(kind, "heading")) {
       double level = u_num(b, "level");
       style = join(style, u_pixels("font-size:",
