@@ -210,8 +210,23 @@ static zx_value parse(zx_value source, int single, int custom, zx_value fn) {
 
 static zx_value parse_document(zx_value c, zx_value markdown) {
   zx_value props = u_get(c, "props");
-  return parse(markdown, zxv_truth(u_read(props, "singleLine")),
-               u_is_function(u_get(props, "renderBlock")), u_get(c, "parser"));
+  int single = zxv_truth(u_read(props, "singleLine"));
+  zx_value blocks = parse(markdown, single, u_is_function(u_get(props, "renderBlock")),
+                          u_get(c, "parser"));
+  /* Plain lines can use the native typing path without changing any visible
+   * text on focus. Formatted lines keep their styled runs and block markers. */
+  if (!single && zxv_truth(u_read(props, "deferNativeLayout")) &&
+      !zxv_truth(u_read(props, "revealMarkdown"))) {
+    for (size_t i = 0; i < u_length(blocks); i++) {
+      zx_value b = u_at(blocks, i), raw = u_get(b, "raw");
+      if (u_is(u_get(b, "kind"), "paragraph") && equal(raw, u_get(b, "text"))) {
+        u_set(b, "syntax", zxv_array());
+        u_number(b, "start", 0);
+        u_number(b, "end", u_length(raw));
+      }
+    }
+  }
+  return blocks;
 }
 
 static zx_value joined_parts(zx_value parts, size_t first, size_t end) {
@@ -425,7 +440,8 @@ static zx_value source(zx_value context) {
 }
 
 static void emit(zx_value c) {
-  if (zxv_truth(u_read(u_get(c, "props"), "revealMarkdown"))) {
+  if (zxv_truth(u_read(u_get(c, "props"), "revealMarkdown")) ||
+      zxv_truth(u_read(u_get(c, "props"), "deferNativeLayout"))) {
     /* Structural commands (join, checklist, image, toolbar) change block
      * objects directly. Refresh their source offsets before the next edit. */
     zx_value blocks = u_get(c, "blocks");
