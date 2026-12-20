@@ -85,6 +85,11 @@ static zx_value parse(zx_value source, int single, int custom, zx_value fn) {
   zx_value code = zxv_undefined();
   for (size_t i = 0; i < u_length(lines); i++) {
     zx_value line = u_at(lines, i), raw = u_get(line, "text");
+    // The parser includes CR in line.text, but excludes it from the spans.
+    // Keep CRLF on the boundary so it never enters the editable field. Fenced
+    // code retains its internal line endings verbatim.
+    int crlf = !single && i + 1 < u_length(lines) && u_length(raw) &&
+               u_code(raw, u_length(raw) - 1) == '\r';
     if (single) {
       raw = slice(raw, 2, u_length(raw));
     }
@@ -97,6 +102,10 @@ static zx_value parse(zx_value source, int single, int custom, zx_value fn) {
         u_set(code, "dirty", zxv_boolean(0));
         u_push(blocks, code);
       } else {
+        if (crlf) {
+          raw = slice(raw, 0, u_length(raw) - 1);
+          u_set(code, "crlf", zxv_boolean(1));
+        }
         u_set(code, "raw", join(u_suffix(u_get(code, "raw"), "\n"), raw));
         u_set(code, "dirty", zxv_boolean(0));
       }
@@ -111,10 +120,14 @@ static zx_value parse(zx_value source, int single, int custom, zx_value fn) {
       u_set(code, "hasLine", zxv_boolean(1));
       continue;
     }
+    if (crlf) {
+      raw = slice(raw, 0, u_length(raw) - 1);
+    }
     zx_value kind = u_get(line, "kind"), spans = u_get(line, "spans");
     if (!single && custom && has_image(spans)) {
       zx_value image = block("literal", raw);
       u_set(image, "raw", raw);
+      u_set(image, "crlf", zxv_boolean(crlf));
       u_set(image, "dirty", zxv_boolean(0));
       u_push(blocks, image);
       continue;
@@ -220,6 +233,9 @@ static zx_value parse(zx_value source, int single, int custom, zx_value fn) {
     u_set(b, "marks", marks);
     u_set(b, "links", links);
     u_set(b, "raw", raw);
+    if (crlf) {
+      u_set(b, "crlf", zxv_boolean(1));
+    }
     u_set(b, "dirty", zxv_boolean(0));
     u_push(blocks, b);
   }
@@ -455,7 +471,8 @@ static zx_value source(zx_value context) {
   }
   zx_value lines = zxv_array();
   for (size_t i = 0; i < u_length(blocks); i++) {
-    u_push(lines, serialize_block(u_at(blocks, i)));
+    zx_value b = u_at(blocks, i), line = serialize_block(b);
+    u_push(lines, zxv_truth(u_get(b, "crlf")) ? u_suffix(line, "\r") : line);
   }
   return zxv_method1(lines, "join", zxv_string("\n"));
 }
@@ -477,6 +494,7 @@ static void emit(zx_value c) {
       if (zxv_truth(u_get(b, "dirty"))) {
         zx_value updated = parse_document(c, serialize_block(b));
         if (u_length(updated) == 1) {
+          u_set(u_at(updated, 0), "crlf", u_get(b, "crlf"));
           zxv_set(blocks, zxv_number(i), u_at(updated, 0));
         }
       }
@@ -536,6 +554,9 @@ static void focus_block(zx_value c, size_t index, size_t caret) {
 
 static zx_value segment(zx_value b, size_t from, size_t end) {
   zx_value result = block("paragraph", slice(u_get(b, "text"), from, end));
+  if (end == u_length(u_get(b, "text"))) {
+    u_set(result, "crlf", u_get(b, "crlf"));
+  }
   u_set(result, "kind", u_get(b, "kind"));
   u_set(result, "level", u_get(b, "level"));
   u_set(result, "marker", u_get(b, "marker"));
@@ -629,6 +650,7 @@ static void finish_line(zx_value c) {
   }
   zx_value parsed = parse_document(c, u_get(view, "text"));
   zx_value block = u_at(parsed, 0);
+  u_set(block, "crlf", u_get(u_get(view, "block"), "crlf"));
   zxv_set(u_get(c, "blocks"), u_get(c, "active"), block);
   u_set(view, "block", block);
   u_set(view, "pending", zxv_boolean(0));
@@ -644,7 +666,8 @@ static void publish_line(zx_value c, zx_value b, zx_value next) {
       zx_value previous = u_get(c, "source");
       size_t active = (size_t)u_num(c, "active"), start = 0;
       for (size_t i = 0; i < active; i++) {
-        start += u_length(serialize_block(u_at(blocks, i))) + 1;
+        zx_value line = u_at(blocks, i);
+        start += u_length(serialize_block(line)) + 1 + zxv_truth(u_get(line, "crlf"));
       }
       prefix = slice(previous, 0, start);
       suffix = slice(previous, start + u_length(u_get(b, "raw")), u_length(previous));
@@ -776,6 +799,7 @@ static void replace_source(zx_value c, size_t index, zx_value b, size_t start,
   }
   zx_value prefix = join(slice(raw, 0, a), inserted);
   zx_value parsed = parse_document(c, join(prefix, slice(raw, z, u_length(raw))));
+  u_set(u_at(parsed, u_length(parsed) - 1), "crlf", u_get(b, "crlf"));
   size_t line = 0, pos = a;
   for (size_t i = 0; i < u_length(inserted); i++) {
     if (u_code(inserted, i) == '\n') {
@@ -827,7 +851,7 @@ static size_t styled_offset(zx_value c, zx_value b, size_t pos) {
 }
 
 static void split_block(zx_value c, zx_value b, size_t active, size_t anchor,
-                        size_t caret) {
+                        size_t caret, int crlf) {
   zx_value text = u_get(b, "text"), kind = u_get(b, "kind"),
            blocks = u_get(c, "blocks");
   size_t from = styled_offset(c, b, anchor < caret ? anchor : caret);
@@ -859,7 +883,9 @@ static void split_block(zx_value c, zx_value b, size_t active, size_t anchor,
   zx_value next = zxv_array();
   for (size_t i = 0; i < u_length(blocks); i++) {
     if (i == active) {
-      u_push(next, from == u_length(text) ? b : segment(b, 0, from));
+      zx_value head = from == u_length(text) ? b : segment(b, 0, from);
+      u_set(head, "crlf", zxv_boolean(crlf));
+      u_push(next, head);
       u_push(next, tail);
     } else {
       u_push(next, u_at(blocks, i));
@@ -890,7 +916,8 @@ static void replace_text(zx_value c, zx_value b, zx_value next) {
        (inserted_length == 1 || u_code(next, prefix + 1) == '\n'));
   if (newline && !u_is(u_get(b, "kind"), "code") &&
       !zxv_truth(u_read(u_get(c, "props"), "singleLine"))) {
-    split_block(c, b, (size_t)u_num(c, "active"), prefix, a - suffix);
+    split_block(c, b, (size_t)u_num(c, "active"), prefix, a - suffix,
+                inserted_length == 2);
     return;
   }
   if (zxv_is_array(u_get(b, "syntax")) && !zxv_truth(u_get(c, "typingSet"))) {
@@ -1187,7 +1214,7 @@ static zx_value event(zx_value capture, zx_value arguments) {
     } else if (u_is(key, "Enter") && !shift && !u_is(u_get(b, "kind"), "code")) {
       checkpoint(context);
       split_block(context, b, active, (size_t)u_num(context, "anchor"),
-                  (size_t)u_num(context, "caret"));
+                  (size_t)u_num(context, "caret"), 0);
       return zxv_boolean(1);
     } else if (u_is(key, "Backspace") && !u_num(context, "anchor") &&
                !u_num(context, "caret") && !u_is(u_get(b, "kind"), "paragraph") &&
@@ -1219,19 +1246,30 @@ static zx_value event(zx_value capture, zx_value arguments) {
           u_length(document) && u_code(document, u_length(document) - 1) == '\n') {
         zxv_method0(blocks, "pop");
         clear_line_cache(context);
-        zx_value shortened = slice(document, 0, u_length(document) - 1);
+        size_t separator = zxv_truth(u_get(previous, "crlf")) ? 2 : 1;
+        u_set(previous, "crlf", zxv_boolean(0));
+        zx_value shortened = slice(document, 0, u_length(document) - separator);
         u_set(context, "source", shortened);
         zxv_call1(u_get(props, "onInput"), shortened);
         focus_block(context, active - 1, position);
         return zxv_boolean(1);
       }
-      u_set(previous, "text", join(old, text));
-      zx_value marks = u_get(previous, "marks"), links = u_get(previous, "links");
-      for (size_t i = 0; i < u_length(text); i++) {
-        u_push(marks, u_at(u_get(b, "marks"), i));
-        u_push(links, u_at(u_get(b, "links"), i));
+      // Joining a blank paragraph only removes its boundary. Keep the
+      // surviving block's exact source, including noncanonical inline marks.
+      u_set(previous, "crlf", u_get(b, "crlf"));
+      if (!position && u_is(u_get(previous, "kind"), "paragraph") &&
+          u_is(u_get(previous, "raw"), "") && !zxv_truth(u_get(previous, "dirty"))) {
+        zxv_set(blocks, zxv_number(active - 1), b);
+      } else if (u_length(text) || !u_is(u_get(b, "raw"), "") ||
+                 zxv_truth(u_get(b, "dirty"))) {
+        u_set(previous, "text", join(old, text));
+        zx_value marks = u_get(previous, "marks"), links = u_get(previous, "links");
+        for (size_t i = 0; i < u_length(text); i++) {
+          u_push(marks, u_at(u_get(b, "marks"), i));
+          u_push(links, u_at(u_get(b, "links"), i));
+        }
+        u_set(previous, "dirty", zxv_boolean(1));
       }
-      u_set(previous, "dirty", zxv_boolean(1));
       zxv_method2(blocks, "splice", zxv_number(active), zxv_number(1));
       emit(context);
       focus_block(context, active - 1, position);
