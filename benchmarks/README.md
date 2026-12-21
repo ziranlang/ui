@@ -7,6 +7,42 @@ handler requests layout. The timer includes the exact source checks. It excludes
 initial paste, host painting, physical keyboard and IME latency. The headless
 runner uses the editor’s 600 px width when bounds are unavailable.
 
+Run `../../ziran run benchmarks/input-hints.ts` for the Breeze input reproduction.
+It pastes the same 48 paragraphs, including the empty trailing block, and sends
+the same 80 character replacements. It reports the zero-based samples that
+withhold `nativeTextOnly`, checks synchronous publication of the full source,
+selection, all undo/redo steps, blur and multiline structure. Its controlled
+cached widths of 340 and 600 px are headless inputs, not device measurements.
+Hint counts are diagnostic; this exercise does not measure host tree refreshes,
+actual glyph wrapping, IME latency or wall time.
+
+### Input hint reproduction checkpoint
+
+The focused headless checks passed with RichEditor source SHA-256
+`5c11aa085f8c9b0c9917ac7e2254318b9cf2c40fea9b49715855fa49d7cb70cf` and
+input exercise SHA-256
+`2b9aafd292a5a1f961eda774e94ad0e0e0417adf80e6b5570a79124db2d5e235`.
+Managed command `94f960ca727fd50421de5c63805ea126a813` ran the input exercise,
+`tests/line-deletion.ts` and `benchmarks/backspace.ts` serially with one build
+job. All exited successfully. The four executed source files had identical
+pre/post hashes. Formatting and diff checks also passed.
+
+| Controlled cached width | Active field after paste | Field UTF-16 units | Undo / redo entries | Withheld samples |
+| --- | ---: | ---: | --- | --- |
+| 340 px | 96 | 0 | 1 / 0 | 0, 33, 66 |
+| 600 px | 96 | 0 | 1 / 0 | 0, 62 |
+
+Both widths passed exact full-source preservation, synchronous publication,
+selection, all 80 undo/redo steps, undoing the initial paste, blur and multiline
+structure checks. The related suites passed LF/CRLF joins, long mixed joins,
+styled selection/composition, undo/redo and preview transitions.
+
+The empty-field guard explains the first withheld hint even though paste has
+already created history. The controlled 340 px result does **not** exactly match
+Breeze's native trace at samples 0, 33 and 67. Exact native cached width and
+module guard instrumentation are still needed to attribute the later native
+refreshes. These checks do not demonstrate that native lag has been fixed.
+
 Each numeric row reports preceding lines, styled prefix, bold body, preview
 callback enabled, deletions, elapsed milliseconds and render count. The styled
 body has 4,825 UTF-16 units after the bold label and link. The preview callback
