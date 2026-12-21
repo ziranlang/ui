@@ -5,6 +5,13 @@ TS/TSX entries expose the same API to applications on desktop and in the browser
 Components build ordinary elements with ZX values and capture state in ZX
 callbacks. Their styles remain CSS resources.
 
+`RichEditor` keeps its active block and both UTF-16 selection endpoints when a
+controlled `value` changes. Shorter replacement text clamps each endpoint to a
+valid character boundary. Equal value echoes retain the current editing state.
+Use a new `richEditorState()` when opening a different document. Run
+`../../ziran run tests/selection.ts` from this module for controlled middle-text
+corrections, value echoes, external updates and Unicode selection checks.
+
 `components.h` is the shared portable C builder. Use `u_node` with a class and
 an optional child, or `u_element` with an existing tag, props and child array.
 `u_copy_attrs(node, props, keys, u_count(keys))` forwards a local array of

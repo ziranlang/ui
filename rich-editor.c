@@ -19,6 +19,7 @@ enum { STRONG = 1, EMPHASIS = 2, CODE = 4, STRIKE = 8, LINK = 16 };
 
 static zx_value render(zx_value);
 static zx_value event(zx_value capture, zx_value arguments);
+static size_t offset(zx_value c, const char *key, zx_value text);
 
 static zx_value slice(zx_value text, size_t from, size_t end) {
   size_t length = u_length(text);
@@ -961,13 +962,24 @@ static void sync_editor(zx_value c) {
   if (equal(external, u_get(c, "source"))) {
     return;
   }
+  int revealing = u_is_object(u_get(c, "presentation"));
+  zx_value blocks = parse_document(c, external);
+  size_t active = (size_t)u_max(0, u_min(u_num(c, "active"), u_length(blocks) - 1));
+  zx_value b = u_at(blocks, active);
   u_set(c, "presentation", zxv_undefined());
   clear_line_cache(c);
   u_set(c, "source", external);
-  u_set(c, "blocks", parse_document(c, external));
-  u_number(c, "active", 0);
-  u_number(c, "anchor", 0);
-  u_number(c, "caret", 0);
+  u_set(c, "blocks", blocks);
+  u_number(c, "active", active);
+  // A controlled update keeps the insertion point just like the native field.
+  // Keep source coordinates while Markdown is revealed, and clamp each endpoint
+  // independently so a selection survives shorter text and UTF-16 boundaries.
+  if (revealing && zxv_is_array(u_get(b, "syntax"))) {
+    reveal(c, b, (size_t)u_max(0, u_num(c, "caret")));
+  }
+  zx_value text = u_get(presented(c, b), "text");
+  u_number(c, "anchor", offset(c, "anchor", text));
+  u_number(c, "caret", offset(c, "caret", text));
   u_set(c, "typingSet", zxv_boolean(0));
   u_set(c, "history", zxv_array());
   u_set(c, "redo", zxv_array());

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Preserve RichEditor block and UTF-16 selection during controlled source
+  updates, including revealed Markdown and shorter replacement text.
+
 - Add a headless Breeze input-hint reproduction with full-source, selection,
   undo/redo and multiline checks; record the distinction from native tracing.
 
