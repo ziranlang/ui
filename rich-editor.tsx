@@ -6,6 +6,7 @@ import {
 } from "./rich-editor.c";
 import type { Element } from "ziran";
 import { editableMarkdownLines, markdownLines } from "../text/markdown";
+import type { MarkdownLine } from "../text/markdown";
 import "./rich-editor.css";
 
 export interface RichEditorState {
@@ -53,7 +54,7 @@ export interface RichEditorProps {
  * Unedited blocks retain their source bytes. Selection uses UTF-16 offsets. */
 const create = ui_rich_editor as (
   props: RichEditorProps,
-  parse: (source: string) => ReturnType<typeof markdownLines>
+  parse: (source: string) => MarkdownLine[]
 ) => Element;
 
 export function RichEditor(props: RichEditorProps): Element {
