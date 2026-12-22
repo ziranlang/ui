@@ -1098,6 +1098,13 @@ static int insert_block(zx_value c, zx_value blocks, size_t active, zx_value b,
   return 1;
 }
 
+static double field_width(zx_value props, double unmeasured) {
+  zx_value box = zxv_truth(u_get(zxv_ui_capabilities(), "bounds"))
+                     ? zxv_bounds(u_get(props, "id"))
+                     : zxv_undefined();
+  return zxv_truth(box) ? u_num(box, "width") : unmeasured;
+}
+
 static zx_value event(zx_value capture, zx_value arguments) {
   zx_value context = u_at(capture, 0);
   int op = u_int(capture, 1);
@@ -1195,7 +1202,7 @@ static zx_value event(zx_value capture, zx_value arguments) {
                  zxv_truth(u_read(props, "deferNativeLayout"))) {
         // A native text control already paints its caret and composing text.
         // Refresh immediately at a wrap boundary or when undo/redo changes.
-        double width = u_num(context, "fieldWidth");
+        double width = field_width(props, u_num(context, "fieldWidth"));
         if (width > 40 && (size_t)(before * 9 / (width - 40)) ==
                               (size_t)(u_length(next) * 9 / (width - 40))) {
           zx_value hint = zxv_object();
@@ -1481,10 +1488,9 @@ static zx_value render(zx_value c) {
   if (u_is_undefined(toolbar) || zxv_truth(toolbar)) {
     u_push(children, render_toolbar(c, props, blocks, active, read_only));
   }
-  zx_value box = zxv_truth(u_get(zxv_ui_capabilities(), "bounds"))
-                     ? zxv_bounds(u_get(props, "id"))
-                     : zxv_undefined();
-  double width = zxv_truth(box) ? u_num(box, "width") : 600;
+  /* A full-document editor lays out its rows without a width. Reading one here
+   * would build the page again whenever the editor appears or resizes. */
+  double width = fill ? 600 : field_width(props, 600);
   u_number(c, "fieldWidth", width);
   for (size_t i = 0; i < u_length(blocks); i++) {
     zx_value b = u_at(blocks, i);

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Full-page RichEditor no longer builds the page twice when it appears or resizes.
+
 - Preserve RichEditor block and UTF-16 selection during controlled source
   updates, including revealed Markdown and shorter replacement text.
 
