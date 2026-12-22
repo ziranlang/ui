@@ -1398,8 +1398,9 @@ static zx_value formatted(zx_value b) {
       css = u_suffix(css, "text-decoration:line-through;");
     }
     if (mark & LINK) {
-      css = u_suffix(
-          css, "text-decoration:underline;color:var(--mui-primary-main,#1976d2);");
+      css = u_suffix(css,
+                     "text-decoration:underline;"
+                     "color:var(--mui-primary-ink,var(--mui-primary-main,#1976d2));");
     }
     u_attr(node, "style", css);
     u_push(nodes, node);

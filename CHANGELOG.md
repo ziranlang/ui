@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Editor links and time-picker labels use the readable accent color.
+
 - Full-page RichEditor no longer builds the page twice when it appears or resizes.
 
 - Preserve RichEditor block and UTF-16 selection during controlled source

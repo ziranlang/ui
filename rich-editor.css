@@ -157,6 +157,6 @@
   text-decoration: line-through;
 }
 .ziran-rich-link {
-  color: var(--mui-primary-main, #1976d2);
+  color: var(--mui-primary-ink, var(--mui-primary-main, #1976d2));
   text-decoration: underline;
 }
