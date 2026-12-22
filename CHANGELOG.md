@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Long dialogs stay inside the screen, and dialog titles are easy to read.
+
 - Editor links and time-picker labels use the readable accent color.
 
 - Full-page RichEditor no longer builds the page twice when it appears or resizes.

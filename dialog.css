@@ -1,4 +1,6 @@
 .ziran-dialog {
+  /* The width and height limits include the padding, so a long dialog stays on screen. */
+  box-sizing: border-box;
   padding: 20px;
   border: 1px solid var(--mui-divider, #dedede);
   border-radius: 16px;
@@ -6,9 +8,14 @@
   color: var(--mui-text, #0b0b0b);
   font-size: 14px;
 }
-.ziran-dialog h2 {
+.ziran-dialog h2,
+.ziran-dialog-header > h1,
+.ziran-dialog-header > h3 {
   margin: 0 0 16px;
   font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0;
 }
 .ziran-dialog-header {
   display: flex;
@@ -65,7 +72,8 @@
 }
 .ziran-dialog p {
   margin: 6px 0;
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 1.5;
 }
 .ziran-dialog-scroll {
   display: flex;
