@@ -141,6 +141,7 @@ zx_value ui_dialog(zx_value props) {
   u_attr(node, "aria-label", u_bind(surface_binding, props, DIALOG_LABEL, 0));
   u_attr(node, "aria-modal", zxv_boolean(1));
   u_attr(node, "closedby", u_bind(surface_binding, props, DIALOG_CLOSEDBY, 0));
+  u_attr(node, "initialFocus", zxv_string("field"));
   u_attr(node, "onCancel", u_get(props, "onCancel"));
   return node;
 }
