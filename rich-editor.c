@@ -546,6 +546,7 @@ static zx_value input_id(zx_value c, size_t index) {
 
 static void focus_block(zx_value c, size_t index, size_t caret) {
   u_number(c, "active", index);
+  u_set(c, "visited", zxv_boolean(1));
   u_number(c, "anchor", caret);
   u_number(c, "caret", caret);
   if (zxv_truth(u_get(zxv_ui_capabilities(), "focus"))) {
@@ -1127,6 +1128,9 @@ static zx_value event(zx_value capture, zx_value arguments) {
       return zxv_boolean(0);
     }
   }
+  if (op != RE_BLUR) {
+    u_set(context, "visited", zxv_boolean(1));
+  }
   size_t active = (size_t)u_num(context, "active");
   if ((op != RE_INPUT && op != RE_SELECT) || active != (size_t)index) {
     finish_line(context);
@@ -1498,7 +1502,10 @@ static zx_value render(zx_value c) {
     zx_value preview = u_is_function(custom)
                            ? zxv_call2(custom, serialize_block(b), zxv_number(i))
                            : zxv_undefined();
-    if (zxv_truth(preview) && (read_only || i != active)) {
+    /* The first line is active before anybody went there. Its source belongs to
+     * editing, so a rendered block keeps its look until then. */
+    if (zxv_truth(preview) &&
+        (read_only || i != active || !zxv_truth(u_get(c, "visited")))) {
       zx_value wrapper =
           u_node(read_only ? "div" : "button", "ziran-rich-preview", preview);
       if (!read_only) {

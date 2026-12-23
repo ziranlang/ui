@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A document that starts with a picture shows no source text when it opens.
+
 - Long dialogs stay inside the screen, and dialog titles are easy to read.
 
 - Editor links and time-picker labels use the readable accent color.
