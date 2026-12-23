@@ -1672,6 +1672,13 @@ zx_value ui_rich_editor_command(zx_value c, zx_value command, zx_value markdown)
     return zxv_boolean(insert_inline(c, active, b, markdown));
   }
   if (u_is(command, "insertBlock") && !zxv_truth(u_read(props, "singleLine"))) {
+    /* Without a place chosen by the reader a new block follows the document. */
+    if (!zxv_truth(u_get(c, "visited"))) {
+      active = u_length(blocks) - 1;
+      b = u_at(blocks, active);
+      u_number(c, "active", active);
+      u_number(c, "caret", u_length(u_get(presented(c, b), "text")));
+    }
     return zxv_boolean(insert_block(c, blocks, active, b, markdown));
   }
   return zxv_boolean(0);
