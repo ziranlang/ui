@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- An app can answer a press on a rendered block itself (`onBlockPress`), and take the cursor out of a document (`"leave"`).
+
 - A document that starts with a picture shows no source text when it opens.
 
 - A block inserted before anybody placed the cursor goes to the end.

@@ -1128,6 +1128,14 @@ static zx_value event(zx_value capture, zx_value arguments) {
       return zxv_boolean(0);
     }
   }
+  zx_value press = u_get(props, "onBlockPress");
+  if (op == RE_ACTIVATE && u_is_function(press) &&
+      (size_t)index < u_length(u_get(context, "blocks")) &&
+      zxv_truth(zxv_call2(
+          press, serialize_block(u_at(u_get(context, "blocks"), (size_t)index)),
+          zxv_number(index)))) {
+    return zxv_undefined();
+  }
   if (op != RE_BLUR) {
     u_set(context, "visited", zxv_boolean(1));
   }
@@ -1644,6 +1652,10 @@ zx_value ui_rich_editor_command(zx_value c, zx_value command, zx_value markdown)
   finish_line(c);
   if (u_is(command, "undo") || u_is(command, "redo")) {
     return zxv_boolean(restore_history(c, u_is(command, "redo")));
+  }
+  if (u_is(command, "leave")) {
+    u_set(c, "visited", zxv_boolean(0));
+    return zxv_boolean(1);
   }
   if (!zxv_is_string(markdown) || !u_length(markdown)) {
     return zxv_boolean(0);

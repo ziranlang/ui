@@ -17,7 +17,7 @@ export interface RichEditorState {
 export const richEditorState = ui_rich_editor_state as () => RichEditorState;
 
 export type RichEditorCommand =
-  "undo" | "redo" | "insert" | "insertBlock" | "replaceAll";
+  "undo" | "redo" | "insert" | "insertBlock" | "replaceAll" | "leave";
 
 export function richEditorCommand(
   state: RichEditorState,
@@ -46,6 +46,8 @@ export interface RichEditorProps {
   fill?: boolean;
   readOnly?: boolean;
   renderBlock?: (markdown: string, index: number) => Element | undefined;
+  /** A pressed preview; true keeps the block's source hidden. */
+  onBlockPress?: (markdown: string, index: number) => boolean;
   placeholder?: string;
   onSubmit?: () => void;
 }

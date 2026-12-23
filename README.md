@@ -351,7 +351,10 @@ the caret as its own block. Commands report whether they changed the document
 and deliver the Markdown through `onInput`.
 
 `renderBlock(markdown, index)` can supply a preview for a block. Selecting a
-preview in an editable document exposes the block's source.
+preview in an editable document exposes the block's source, unless
+`onBlockPress(markdown, index)` returns `true` because the app handles the press.
+The `"leave"` command takes the cursor out of the document: previews show again
+and the next block goes to the end until the reader goes back.
 
 ## Read a Markdown document
 
