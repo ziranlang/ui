@@ -6,6 +6,7 @@ enum {
   DIALOG_WIDTH,
   DIALOG_LABEL,
   DIALOG_CLOSE_LABEL,
+  DIALOG_CLOSEDBY,
   POPOVER_CLASS,
   POPOVER_OPEN,
   POPOVER_WIDTH,
@@ -32,6 +33,10 @@ static zx_value surface_binding(zx_value capture, zx_value arguments) {
     zx_value label = u_get(context, "closeLabel");
     return u_is_undefined(label) || u_is_null(label) ? zxv_string("Close")
                                                      : u_eval(label);
+  }
+  case DIALOG_CLOSEDBY: {
+    zx_value by = u_get(context, "closedby");
+    return u_is_undefined(by) || u_is_null(by) ? zxv_string("any") : u_eval(by);
   }
   case POPOVER_CLASS: {
     zx_value name = u_get(context, "className");
@@ -135,6 +140,7 @@ zx_value ui_dialog(zx_value props) {
   u_attr(node, "width", u_bind(surface_binding, props, DIALOG_WIDTH, 0));
   u_attr(node, "aria-label", u_bind(surface_binding, props, DIALOG_LABEL, 0));
   u_attr(node, "aria-modal", zxv_boolean(1));
+  u_attr(node, "closedby", u_bind(surface_binding, props, DIALOG_CLOSEDBY, 0));
   u_attr(node, "onCancel", u_get(props, "onCancel"));
   return node;
 }

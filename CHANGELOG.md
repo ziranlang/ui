@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `closedby` says what closes a `Dialog`: `"closerequest"` leaves out a press beside it, `"none"` also Escape and Back.
+
 - An app can answer a press on a rendered block itself (`onBlockPress`), and take the cursor out of a document (`"leave"`).
 
 - A document that starts with a picture shows no source text when it opens.

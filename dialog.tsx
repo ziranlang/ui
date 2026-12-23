@@ -8,6 +8,8 @@ interface DialogProps {
   label: () => string;
   width: () => number;
   onCancel: () => void;
+  /** What asks to close it, as in HTML. A press beside it does unless this says otherwise. */
+  closedby?: () => "any" | "closerequest" | "none";
   closeLabel?: () => string;
   children?: unknown;
   scrollable?: boolean;
