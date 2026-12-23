@@ -18,17 +18,11 @@
 #define u_number(object, key, number) u_set((object), (key), zxv_number(number))
 #define u_attr(node, key, value) u_set(u_get((node), "props"), (key), (value))
 
-static inline int u_is_undefined(zx_value value) {
-  return zxv_equal(value, zxv_undefined());
-}
+#define u_is_undefined(value) zxv_equal((value), zxv_undefined())
 
-static inline int u_is_null(zx_value value) {
-  return zxv_equal(value, zxv_null());
-}
+#define u_is_null(value) zxv_equal((value), zxv_null())
 
-static inline int u_is_function(zx_value value) {
-  return u_is(zxv_typeof(value), "function");
-}
+#define u_is_function(value) u_is(zxv_typeof(value), "function")
 
 static inline int u_is_object(zx_value value) {
   return !u_is_null(value) && !zxv_is_array(value) && u_is(zxv_typeof(value), "object");
