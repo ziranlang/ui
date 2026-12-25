@@ -120,6 +120,8 @@ static zx_value spacer(double height) {
     zx_value block = u_node("div", "", zxv_undefined());
     u_attr(block, "key", u_pixels("space-", (double)i, ""));
     u_attr(block, "height", zxv_number(part));
+    /* The host can slide mounted rows, but must stop before this gap. */
+    u_attr(block, "data-ziran-virtual-gap", zxv_boolean(1));
     u_push(blocks, block);
     height -= part;
   }
