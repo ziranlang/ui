@@ -55,6 +55,11 @@ its height, including margins.
 />
 ```
 
+For fixed-height lists that track scrolling themselves, `mountedRows` returns
+all indices to mount, including the visible rows, overscan and focused rows.
+It replaces automatic measurement and `retain`. Gaps still contribute their
+full height. An empty set reserves the entire extent without building rows.
+
 Use a unique ID and a nonnegative integer count, with positive row heights.
 Supply `rowKey` when records can move so their elements keep their identity.
 The optional `retain` binding returns row indices to keep rendered outside the

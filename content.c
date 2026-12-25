@@ -228,11 +228,14 @@ static void sort_indices(zx_value indices, size_t length) {
 static zx_value list_window(zx_value capture, zx_value arguments) {
   zx_value context = u_at(capture, 0);
   (void)arguments;
-  zx_value props = context, id = u_get(props, "id"), box = zxv_bounds(id);
+  zx_value props = context, id = u_get(props, "id");
+  zx_value mounted = u_get(props, "mountedRows");
+  int controlled = u_is_function(mounted) && zxv_is_number(u_get(props, "rowHeight"));
+  zx_value box = controlled ? zxv_undefined() : zxv_bounds(id);
   double count_rows = u_num(props, "count"), top = zxv_truth(box) ? u_num(box, "y") : 0;
-  double height = u_num(zxv_viewport(), "height");
-  zx_value retained = u_read(props, "retain"), row_height = u_get(props, "rowHeight"),
-           rows = zxv_array();
+  double height = controlled ? 0 : u_num(zxv_viewport(), "height");
+  zx_value retained = controlled ? u_eval(mounted) : u_read(props, "retain"),
+           row_height = u_get(props, "rowHeight"), rows = zxv_array();
   zx_value cache = u_get(props, "rowMemo");
   RowMemo memo;
   memo.item = zxv_undefined();
@@ -243,8 +246,9 @@ static zx_value list_window(zx_value capture, zx_value arguments) {
       /* Both hosts settle bounds before painting. Reserve the full scroll extent
        * on the measuring pass, so width-dependent snapshots are built only at
        * the measured size. Retained rows must stay mounted even on this pass. */
-      if (!zxv_truth(box) && zxv_length(id) && zxv_is_number(row_height) &&
-          count_rows > 0 && u_is_function(memo.snapshot) && !u_length(retained)) {
+      if (!controlled && !zxv_truth(box) && zxv_length(id) &&
+          zxv_is_number(row_height) && count_rows > 0 && u_is_function(memo.snapshot) &&
+          !u_length(retained)) {
         u_push(rows, spacer(count_rows * u_value_number(row_height)));
         return rows;
       }
@@ -258,8 +262,12 @@ static zx_value list_window(zx_value capture, zx_value arguments) {
   double previous_end = 0, total = 0;
   if (zxv_is_number(row_height)) {
     double h = u_value_number(row_height);
-    zx_value range = row_window(count_rows, h, top, height, 2);
-    size_t first = (size_t)u_num(range, "first"), end = (size_t)u_num(range, "end");
+    size_t first = 0, end = 0;
+    if (!controlled) {
+      zx_value range = row_window(count_rows, h, top, height, 2);
+      first = (size_t)u_num(range, "first");
+      end = (size_t)u_num(range, "end");
+    }
     if (!u_length(retained)) {
       for (size_t i = first; i < end; i++) {
         render_row(props, rows, i, i * h, h, &previous_end, &memo);
@@ -269,14 +277,18 @@ static zx_value list_window(zx_value capture, zx_value arguments) {
       for (size_t i = first; i < end; i++) {
         u_push(indices, zxv_number((double)i));
       }
+      int sorted = 1;
+      double last = end > first ? (double)(end - 1) : -1;
       for (size_t i = 0; i < u_length(retained); i++) {
         double index = u_at_number(retained, i);
         if (index >= 0 && index < count_rows && floor(index) == index) {
+          sorted &= index >= last;
+          last = index;
           u_push(indices, zxv_number(index));
         }
       }
       size_t length = u_length(indices);
-      if (length > end - first) {
+      if (!sorted) {
         sort_indices(indices, length);
       }
       double previous_index = -1;

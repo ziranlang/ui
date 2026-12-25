@@ -25,6 +25,9 @@ interface ListProps {
   rowHeight: number | (() => number[]);
   rowKey?: (index: number) => string;
   retain?: () => number[];
+  /** Fixed heights only. Supply the complete mounted set, including any
+   * focused rows, instead of viewport measurement and retain. */
+  mountedRows?: () => number[];
   rowMemo?: RowMemo;
   render: (index: number) => Element;
 }
