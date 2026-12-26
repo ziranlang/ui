@@ -22,21 +22,29 @@
 
 #define u_is_null(value) zxv_equal((value), zxv_null())
 
-#define u_is_function(value) u_is(zxv_typeof(value), "function")
+#define u_is_function(value) (zxv_value_type(value) == ZXV_FUNCTION)
 
 static inline int u_is_object(zx_value value) {
+  /* Ordinary records and arrays have distinct tags. Keep the observable
+   * array check for proxies and the type-name rules for host values. */
+  double type = zxv_value_type(value);
+  if (type <= ZXV_OBJECT) {
+    return type == ZXV_OBJECT;
+  }
   return !u_is_null(value) && !zxv_is_array(value) && u_is(zxv_typeof(value), "object");
 }
 
 static inline double u_value_number(zx_value value) {
-  if (zxv_is_number(value)) {
+  if (zxv_value_type(value) == ZXV_NUMBER) {
     return zxv_as_number(value);
   }
   return zxv_equal(value, zxv_boolean(1));
 }
 
 static inline size_t u_length(zx_value value) {
-  if (zxv_is_string(value) || zxv_is_array(value)) {
+  double type = zxv_value_type(value);
+  if (type == ZXV_ARRAY || type == ZXV_STRING ||
+      ((type == ZXV_USERDATA || type == ZXV_FUNCTION) && zxv_is_array(value))) {
     return (size_t)zxv_length(value);
   }
   return 0;

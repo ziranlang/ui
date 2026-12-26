@@ -65,3 +65,13 @@ capability check to run headless. Numbers below are totals for each batch.
 
 The bold case with the preview callback enabled took 17 ms and four renders.
 Timings vary with machine load. Runs below one millisecond can print zero.
+
+## Component value checks
+
+From the SDK root, run `sh tools/native-env tools/private-app build/ziran-compile run modules/ui/benchmarks/value-checks.ts` on a private display.
+Each sample evaluates 22,000 values, including 2,000 counted callbacks. The
+individual results and the checksum of 341,000 must match. Reading ordinary
+value tags directly reduced the local desktop median from 7 ms to 3 ms over
+seven samples. The React Native `native-styles.ts` benchmark on React dd491c4
+went from 39 ms to 27 ms over nine samples of 1,200 tiles. These timings
+measure component work and exclude layout and display presentation.

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Large lists spend less time checking component properties and evaluating bindings.
 - Fixed-height lists can supply their mounted rows directly and keep scroll prediction within the prepared rows.
 
 - `closedby` says what closes a `Dialog`: `"closerequest"` leaves out a press beside it, `"none"` also Escape and Back.
