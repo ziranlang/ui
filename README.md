@@ -174,6 +174,11 @@ no frame callback or host service. Width follows changes to text, fonts and
 inherited typography; before the first measurement it is zero. Use it to size
 columns or controls without estimating glyph widths or reducing the user's font.
 
+`measureTextWidthAtLeast(id, text, minimum)` uses a positive integer minimum
+width in layout pixels. Use this for columns with a minimum touch target.
+The renderer can start at that width and checks it against the actual label
+before painting. A wider translation or larger font still expands the column.
+
 Author CSS can set a dialog's `::backdrop` background to a solid color or
 `transparent` in the native host. The browser uses its CSS top layer. Native
 backdrop selectors participate in specificity, variables and media rules, with

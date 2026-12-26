@@ -79,16 +79,30 @@ zx_value ui_fit_text(zx_value id, zx_value text, zx_value width, zx_value maximu
   return result;
 }
 
-zx_value ui_text_width(zx_value id, zx_value text) {
+static zx_value text_width(zx_value id, zx_value text, double minimum) {
   zx_value context = zxv_object(), result = zxv_object();
   u_set(context, "id", id);
   u_set(context, "text", text);
   zx_value label = u_node("span", "", u_bind(measure_binding, context, WIDTH_TEXT, 0));
   u_attr(label, "id", id);
-  u_attr(label, "data-ziran-measure", zxv_string("retain"));
+  if (minimum > 0 && minimum <= 2147483647 && minimum == floor(minimum)) {
+    u_attr(label, "style", u_pixels("min-width:", minimum, "px"));
+    u_attr(label, "data-ziran-measure", zxv_string("width"));
+    u_attr(label, "data-ziran-estimate", zxv_number(minimum));
+  } else {
+    u_attr(label, "data-ziran-measure", zxv_string("retain"));
+  }
   zx_value measurements = u_node("div", "ziran-text-width-measurements", label);
   u_attr(measurements, "aria-hidden", zxv_boolean(1));
   u_set(result, "measurements", measurements);
   u_set(result, "width", u_bind(measure_binding, context, WIDTH_VALUE, 0));
   return result;
+}
+
+zx_value ui_text_width(zx_value id, zx_value text) {
+  return text_width(id, text, 0);
+}
+
+zx_value ui_text_width_at_least(zx_value id, zx_value text, zx_value minimum) {
+  return text_width(id, text, u_value_number(minimum));
 }
