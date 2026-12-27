@@ -479,6 +479,33 @@ static zx_value create_composition(zx_value render, zx_value request, zx_value l
   return root;
 }
 
+/* A hosted composition keeps its owner across delayed list measurements and
+ * recompositions. Switching activities requires disposing the old root. */
+static zx_value bind_context(zx_value root, zx_value owner) {
+  check_active(root);
+  if (zxv_truth(u_get(root, "parent")) || u_is_null(owner) || u_is_undefined(owner)) {
+    zxv_throw(zxv_string("Expected a composition root and host context"));
+  }
+  zx_value previous = u_get(root, "hostContext");
+  if (!u_is_undefined(previous) && !zxv_equal(previous, owner)) {
+    zxv_throw(zxv_string("Composition already belongs to another host"));
+  }
+  u_set(root, "hostContext", owner);
+  return zxv_undefined();
+}
+
+static zx_value current_context(zx_value scope) {
+  check_active(scope);
+  while (zxv_truth(u_get(scope, "parent"))) {
+    scope = u_get(scope, "parent");
+  }
+  zx_value owner = u_get(scope, "hostContext");
+  if (u_is_undefined(owner)) {
+    zxv_throw(zxv_string("No host context for this composition"));
+  }
+  return owner;
+}
+
 static zx_value refresh(zx_value root, zx_value args) {
   (void)args;
   if (zxv_truth(u_get(root, "disposed"))) {
@@ -497,6 +524,7 @@ static zx_value dispose_composition(zx_value root) {
     zxv_throw(zxv_string("Composition is rendering"));
   }
   u_set(root, "disposed", zxv_boolean(1));
+  u_set(root, "hostContext", zxv_undefined());
   u_set(root, "pending", zxv_undefined());
   unsubscribe(root);
   zx_value slots = u_get(root, "slots");
@@ -2025,6 +2053,8 @@ static void zx_module_init(void) {
   zxv_type_source(
       "export interface Composition { readonly __composition: unique symbol }\n"
       "export interface Scope { readonly __scope: unique symbol }\n"
+      "export declare function bindCompositionContext(scope:Scope,owner:object):void;\n"
+      "export declare function compositionContext(scope:Scope):unknown;\n"
       "export interface State<T> { readonly __state: T }\n"
       "export declare function "
       "createComposition(render:(scope:Scope)=>any,requestFrame:()=>void,"
@@ -2161,6 +2191,8 @@ static void zx_module_init(void) {
       "export declare function readState<T>(scope:Scope|null,state:State<T>):T;\n"
       "export declare function writeState<T>(state:State<T>,value:T):boolean;\n");
   zxv_export("createComposition", zxv_callback(create_composition));
+  zxv_export("bindCompositionContext", zxv_callback(bind_context));
+  zxv_export("compositionContext", zxv_callback(current_context));
   zxv_export("emitBox", zxv_callback(emit_box));
   zxv_export("emitLinear", zxv_callback(emit_linear));
   zxv_export("emitFlowRow", zxv_callback(emit_flow_row));

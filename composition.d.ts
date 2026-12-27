@@ -332,6 +332,10 @@ export declare function emitLinear(
 
 export declare function emitBox(arg0: Scope, arg1: string, arg2: BoxOptions): void;
 
+export declare function compositionContext(arg0: Scope): unknown;
+
+export declare function bindCompositionContext(arg0: Scope, arg1: object): void;
+
 export declare function createComposition(
   arg0: (arg0: Scope) => any,
   arg1: () => void,
