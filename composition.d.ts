@@ -35,6 +35,20 @@ export interface LazySection {
   render: (arg0: Scope, arg1: any) => any;
 }
 
+export interface ScaffoldSlots {
+  topBar?: (arg0: Scope) => any;
+  bottomBar?: (arg0: Scope) => any;
+  snackbarHost?: (arg0: Scope) => any;
+  contentWindowInsets?: ScaffoldPadding;
+}
+
+export interface ScaffoldPadding {
+  top: number | (() => number);
+  bottom: number | (() => number);
+  left: number | (() => number);
+  right: number | (() => number);
+}
+
 export declare const writeState: <T>(arg0: State<T>, arg1: T) => boolean;
 export declare const readState: <T>(arg0: Scope | null, arg1: State<T>) => T;
 export declare const mutableState: <T>(arg0: T) => State<T>;
@@ -75,6 +89,13 @@ export declare function emitLazyColumn(
   arg1: string,
   arg2: any,
   arg3: LazySection[]
+): void;
+
+export declare function emitScaffold(
+  arg0: Scope,
+  arg1: string,
+  arg2: ScaffoldSlots,
+  arg3: (arg0: Scope, arg1: ScaffoldPadding) => any
 ): void;
 
 export declare function createComposition(

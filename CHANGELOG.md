@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Scaffolds keep bar state, pass measured padding to content and place snackbars above the bottom bar.
+
 - Compositions retain nested list layouts. Virtual lists mix single rows, collections and indexed ranges, keep state when rows move and release it when rows leave the mounted window.
 
 - Labels can share a minimum column width and skip an extra layout when they fit.

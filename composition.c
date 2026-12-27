@@ -155,7 +155,7 @@ static zx_value rendered(zx_value scope, zx_value result) {
 }
 
 static zx_value group_result(zx_value parent, zx_value site, zx_value key,
-                             zx_value inputs, zx_value render, int row) {
+                             zx_value inputs, zx_value render, int collect) {
   zx_value child = claim(parent, site, key, 1);
   if (!zxv_truth(child)) {
     child = scope_new(parent);
@@ -168,7 +168,7 @@ static zx_value group_result(zx_value parent, zx_value site, zx_value key,
   u_set(child, "inputs", inputs);
   u_push(u_get(parent, "next"), child);
   zx_value value = draw(child, render);
-  if (row) {
+  if (collect) {
     return rendered(child, value);
   }
   zx_value nodes = u_get(child, "emitted");
@@ -424,6 +424,84 @@ static zx_value emit_lazy_column(zx_value scope, zx_value site, zx_value options
   return zxv_undefined();
 }
 
+/* Bar bounds become available during native layout. Expose live edges to
+ * padding modifiers so a resize never needs a second composition pass. */
+static zx_value bar_edge(zx_value id, zx_value args) {
+  (void)args;
+  zx_value box = zxv_bounds(id);
+  return zxv_truth(box) ? u_get(box, "height") : zxv_number(0);
+}
+
+static zx_value snackbar_style(zx_value padding, zx_value args) {
+  (void)args;
+  return u_pixels("position:absolute;left:0;right:0;bottom:", u_num(padding, "bottom"),
+                  "px");
+}
+
+static zx_value scaffold_slot(zx_value scope, zx_value site, zx_value name, zx_value fn,
+                              zx_value value) {
+  zx_value inputs = zxv_list(fn, value);
+  return group_result(scope, site, name, inputs, zxv_bind(draw_item, inputs), 1);
+}
+
+static zx_value scaffold_bar(zx_value scope, zx_value site, zx_value fn,
+                             zx_value padding, const char *edge) {
+  if (!u_is_function(fn)) {
+    return zxv_undefined();
+  }
+  zx_value name = zxv_string(edge), id = zxv_concat(u_suffix(site, "-"), name);
+  zx_value child = scaffold_slot(scope, site, name, fn, zxv_undefined());
+  if (u_is_undefined(child) || u_is_null(child)) {
+    return zxv_undefined();
+  }
+  zx_value node = u_node("div", "", child);
+  u_attr(node, "id", id);
+  u_attr(node, "data-ziran-measure", zxv_string("retain"));
+  u_attr(node, "style",
+         zxv_concat(zxv_string("position:absolute;left:0;right:0;"),
+                    u_suffix(name, ":0")));
+  zxv_set(padding, name, zxv_bind(bar_edge, id));
+  return node;
+}
+
+static zx_value emit_scaffold(zx_value scope, zx_value site, zx_value slots,
+                              zx_value content) {
+  check_active(scope);
+  zx_value insets = u_get(slots, "contentWindowInsets"), padding = zxv_object();
+  const char *edges[] = {"top", "bottom", "left", "right"};
+  for (size_t i = 0; i < u_count(edges); i++) {
+    zx_value edge = zxv_string(edges[i]);
+    zxv_set(padding, edge, u_is_object(insets) ? zxv_get(insets, edge) : zxv_number(0));
+  }
+  zx_value top = scaffold_bar(scope, site, u_get(slots, "topBar"), padding, "top");
+  zx_value bottom =
+      scaffold_bar(scope, site, u_get(slots, "bottomBar"), padding, "bottom");
+  zx_value host = u_get(slots, "snackbarHost"), snack = zxv_undefined();
+  if (u_is_function(host)) {
+    zx_value child =
+        scaffold_slot(scope, site, zxv_string("snackbar"), host, zxv_undefined());
+    if (!u_is_undefined(child) && !u_is_null(child)) {
+      snack = u_node("div", "", child);
+      u_attr(snack, "style", zxv_bind(snackbar_style, padding));
+    }
+  }
+  zx_value body = scaffold_slot(scope, site, zxv_string("content"), content, padding);
+  zx_value layers = zxv_list(body);
+  if (zxv_truth(top)) {
+    u_push(layers, top);
+  }
+  if (zxv_truth(bottom)) {
+    u_push(layers, bottom);
+  }
+  if (zxv_truth(snack)) {
+    u_push(layers, snack);
+  }
+  zx_value node = u_node("div", "", layers);
+  u_attr(node, "style", zxv_string("position:relative;width:100%;height:100%"));
+  emit_node(scope, node);
+  return zxv_undefined();
+}
+
 static void zx_module_init(void) {
   zxv_type_source(
       "export interface Composition { readonly __composition: unique symbol }\n"
@@ -437,6 +515,15 @@ static void zx_module_init(void) {
       "export declare function "
       "emitLazyColumn(scope:Scope,site:string,options:any,sections:LazySection[]):void;"
       "\n"
+      "export interface ScaffoldSlots "
+      "{topBar?:(scope:Scope)=>any;bottomBar?:(scope:Scope)=>any;"
+      "snackbarHost?:(scope:Scope)=>any;contentWindowInsets?:ScaffoldPadding;}\n"
+      "export interface ScaffoldPadding "
+      "{top:number|(()=>number);bottom:number|(()=>number);"
+      "left:number|(()=>number);right:number|(()=>number); }\n"
+      "export declare function "
+      "emitScaffold(scope:Scope,site:string,slots:ScaffoldSlots,"
+      "content:(scope:Scope,padding:ScaffoldPadding)=>any):void;\n"
       "export interface LazySection {items:number|any[];key?:(item:any)=>string|number;"
       "contentType?:(item:any)=>any;render:(scope:Scope,item:any)=>any;}\n"
       "export interface LazyWindow {id:string;rowHeight:number|(()=>number[]);"
@@ -461,6 +548,7 @@ static void zx_module_init(void) {
       "export declare function readState<T>(scope:Scope|null,state:State<T>):T;\n"
       "export declare function writeState<T>(state:State<T>,value:T):boolean;\n");
   zxv_export("createComposition", zxv_callback(create_composition));
+  zxv_export("emitScaffold", zxv_callback(emit_scaffold));
   zxv_export("emitLazyColumn", zxv_callback(emit_lazy_column));
   zxv_export("composeLazyList", zxv_callback(compose_lazy_list));
   zxv_export("composeList", zxv_callback(compose_list));

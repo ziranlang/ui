@@ -50,3 +50,12 @@ is an error. The root view exposes emitted nodes in source order, including
 nodes retained by a nested group that skipped rendering. A single emitted
 node is returned directly. Run `../../ziran run tests/lazy-layout.ts` and
 `../../ziran run tests/lazy-sections.ts` to check both layers.
+
+`emitScaffold(scope, site, slots, content)` renders content under optional
+`topBar`, `bottomBar` and `snackbarHost` layers. Pass a unique site for each
+mounted scaffold. Content receives the child scope and four padding edges.
+Edges with bars are live height bindings evaluated during layout. Other edges
+use the supplied `contentWindowInsets` or zero for an uninset surface. The
+snackbar uses the same bottom edge. The host must provide system insets and
+apply content padding in the layout modifier. Run `../../ziran run tests/scaffold.ts`
+for slot order, nested list emission, state changes and disposal.
