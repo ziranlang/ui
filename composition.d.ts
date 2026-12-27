@@ -67,6 +67,16 @@ export interface LinearOptions {
   content: (arg0: Scope, arg1: { axis: string }) => any;
 }
 
+export interface BoxOptions {
+  modifier?: string;
+  contentAlignment?: string;
+  content?: (arg0: Scope, arg1: BoxScope) => any;
+}
+
+export interface BoxScope {
+  readonly __boxScope: symbol;
+}
+
 export declare const writeState: <T>(arg0: State<T>, arg1: T) => boolean;
 export declare const readState: <T>(arg0: Scope | null, arg1: State<T>) => T;
 export declare const mutableState: <T>(arg0: T) => State<T>;
@@ -139,6 +149,8 @@ export declare function emitLinear(
   arg2: string,
   arg3: LinearOptions
 ): void;
+
+export declare function emitBox(arg0: Scope, arg1: string, arg2: BoxOptions): void;
 
 export declare function createComposition(
   arg0: (arg0: Scope) => any,

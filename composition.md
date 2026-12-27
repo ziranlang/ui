@@ -80,6 +80,26 @@ space-around or space-evenly. Alignment accepts start, center or end. The
 optional modifier is a resolved ZX style string. Test with
 `../../ziran run tests/linear.ts` from this directory.
 
+## Box overlays
+
+`emitBox(scope, site, options)` emits one native grid. Each direct child
+occupies the same cell, so later children paint above earlier ones. This
+reuses the ZX grid renderer for measurement, placement and text direction.
+An optional `modifier` supplies resolved style declarations. Omit `content`
+for a decorative box. Otherwise `content(childScope, boxScope)` can emit
+nested layouts or return elements. The receiver is opaque. Per-child
+`align` and `matchParentSize` modifiers are outside this interface.
+
+`contentAlignment` defaults to `top-start`. Use `top`, `center` or `bottom`
+with `-start`, `-center` or `-end`, spelling the middle position `center`.
+The containing layout supplies width constraints. Use an explicit width
+when a block container would otherwise take the available width.
+
+Run `../../ziran run tests/box.ts` for composition checks. Build
+`tests/box-layout.tsx` to `build/box-layout.zx` and run
+`python3 tests/box-layout.py build/box-layout.zx` from this checkout in the
+SDK to check sizing, alignment and paint order on a private X display.
+
 ## Alert dialogs
 
 Call `emitAlertDialog(scope, site, options)` while the dialog should be open.

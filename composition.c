@@ -562,6 +562,89 @@ static zx_value layout_slot(zx_value scope, zx_value site, zx_value name, zx_val
   return group_result(scope, site, name, inputs, zxv_bind(draw_item, inputs), 1);
 }
 
+static zx_value layout_modifier(zx_value style, zx_value options) {
+  zx_value modifier = u_get(options, "modifier");
+  if (!u_is_undefined(modifier)) {
+    if (!zxv_is_string(modifier)) {
+      zxv_throw(zxv_string("Expected resolved layout modifier"));
+    }
+    style = zxv_concat(u_suffix(style, ";"), modifier);
+  }
+  return style;
+}
+
+/* Place each direct child in one grid cell. Keep sized elements as grid items
+ * so percentages resolve against the Box. Never mutate retained child props. */
+static void box_items(zx_value items, zx_value child) {
+  if (zxv_is_array(child)) {
+    for (size_t i = 0; i < u_length(child); i++) {
+      box_items(items, u_at(child, i));
+    }
+    return;
+  }
+  if (u_is_undefined(child) || u_is_null(child)) {
+    return;
+  }
+  zx_value placement = zxv_string("grid-column:1;grid-row:1");
+  zx_value props = u_is_object(child) ? u_get(child, "props") : zxv_undefined();
+  if (u_is_object(props)) {
+    zx_value style = u_get(props, "style");
+    if (u_is_undefined(style) || zxv_is_string(style)) {
+      zx_value copy = zxv_object(), keys = zxv_keys(props);
+      for (size_t i = 0; i < u_length(keys); i++) {
+        zx_value key = u_at(keys, i);
+        zxv_set(copy, key, zxv_get(props, key));
+      }
+      if (zxv_is_string(style)) {
+        placement = zxv_concat(u_suffix(style, ";"), placement);
+      }
+      u_set(copy, "style", placement);
+      u_push(items, u_element(u_get(child, "tag"), copy, u_get(child, "children")));
+      return;
+    }
+  }
+  zx_value item = u_node("div", "", child);
+  u_attr(item, "style", placement);
+  u_push(items, item);
+}
+
+static zx_value emit_box(zx_value scope, zx_value site, zx_value options) {
+  check_active(scope);
+  const char *names[] = {"top-start",    "top-center",    "top-end",
+                         "center-start", "center",        "center-end",
+                         "bottom-start", "bottom-center", "bottom-end"};
+  const char *positions[] = {"start", "center", "end"};
+  zx_value alignment = u_get(options, "contentAlignment");
+  size_t index = 0;
+  if (!u_is_undefined(alignment)) {
+    while (index < u_count(names) && !u_is(alignment, names[index])) {
+      index++;
+    }
+    if (index == u_count(names)) {
+      zxv_throw(zxv_string("Invalid Box content alignment"));
+    }
+  }
+  zx_value style = zxv_string(
+      "display:grid;grid-template-columns:1fr;grid-template-rows:1fr;align-items:");
+  style = u_suffix(style, positions[index / 3]);
+  style = u_suffix(u_suffix(style, ";justify-items:"), positions[index % 3]);
+  style = layout_modifier(style, options);
+  zx_value content = u_get(options, "content"), items = zxv_array();
+  if (!u_is_undefined(content)) {
+    if (!u_is_function(content)) {
+      zxv_throw(zxv_string("Expected Box content function"));
+    }
+    zx_value receiver = u_get(scope, "boxReceiver");
+    if (u_is_undefined(receiver)) {
+      receiver = zxv_object();
+      u_set(scope, "boxReceiver", receiver);
+    }
+    box_items(items, layout_slot(scope, site, zxv_string("box"), content, receiver));
+  }
+  emit_node(scope, u_element(zxv_string("div"), zxv_record("style", style), items));
+  return zxv_undefined();
+}
+
 /* Foundation's Row and Column share a main axis arrangement. The host
  * resolves density before supplying lengths. A nested layout collects its
  * own emissions, so grandchildren never become siblings of their parent. */
@@ -610,13 +693,7 @@ static zx_value emit_linear(zx_value scope, zx_value site, zx_value axis,
     style = zxv_concat(u_suffix(style, ";justify-content:"),
                        axis_alignment(arrangement, 1));
   }
-  zx_value modifier = u_get(options, "modifier");
-  if (!u_is_undefined(modifier)) {
-    if (!zxv_is_string(modifier)) {
-      zxv_throw(zxv_string("Expected resolved layout modifier"));
-    }
-    style = zxv_concat(u_suffix(style, ";"), modifier);
-  }
+  style = layout_modifier(style, options);
   zx_value receiver =
       column ? u_get(scope, "columnReceiver") : u_get(scope, "rowReceiver");
   if (u_is_undefined(receiver)) {
@@ -746,6 +823,11 @@ static void zx_module_init(void) {
       "export declare function "
       "emitLazyColumn(scope:Scope,site:string,options:any,sections:LazySection[]):void;"
       "\n"
+      "export interface BoxScope {readonly __boxScope: unique symbol}\n"
+      "export interface BoxOptions {modifier?:string;contentAlignment?:string;"
+      "content?:(scope:Scope,receiver:BoxScope)=>any;}\n"
+      "export declare function "
+      "emitBox(scope:Scope,site:string,options:BoxOptions):void;\n"
       "export interface LinearOptions "
       "{modifier?:string;verticalArrangement?:number|string;"
       "horizontalArrangement?:number|string;horizontalAlignment?:string;"
@@ -796,6 +878,7 @@ static void zx_module_init(void) {
       "export declare function readState<T>(scope:Scope|null,state:State<T>):T;\n"
       "export declare function writeState<T>(state:State<T>,value:T):boolean;\n");
   zxv_export("createComposition", zxv_callback(create_composition));
+  zxv_export("emitBox", zxv_callback(emit_box));
   zxv_export("emitLinear", zxv_callback(emit_linear));
   zxv_export("emitAlertDialog", zxv_callback(emit_alert_dialog));
   zxv_export("emitScaffold", zxv_callback(emit_scaffold));
