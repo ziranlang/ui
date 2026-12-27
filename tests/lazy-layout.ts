@@ -40,7 +40,11 @@ export function main() {
         sections.length === 1 && options.padding === (site === "alarms" ? 16 : 8),
         "layout arguments"
       );
-      return { id: site, rowHeight: 40, mountedRows: () => [0, 1] };
+      return {
+        id: site,
+        rowHeight: () => (site === "alarms" ? [40, 82] : [52]),
+        mountedRows: () => [0, 1]
+      };
     }
   );
   const view = composeView(root);

@@ -233,7 +233,7 @@ static zx_value list_window(zx_value capture, zx_value arguments) {
   (void)arguments;
   zx_value props = context, id = u_get(props, "id");
   zx_value mounted = u_get(props, "mountedRows");
-  int controlled = u_is_function(mounted) && zxv_is_number(u_get(props, "rowHeight"));
+  int controlled = u_is_function(mounted);
   zx_value box = controlled ? zxv_undefined() : zxv_bounds(id);
   double count_rows = u_num(props, "count"), top = zxv_truth(box) ? u_num(box, "y") : 0;
   double height = controlled ? 0 : u_num(zxv_viewport(), "height");
@@ -306,6 +306,34 @@ static zx_value list_window(zx_value capture, zx_value arguments) {
       }
     }
     total = count_rows * h;
+  } else if (controlled) {
+    /* Walk measured heights once. Sort a private list of mounted indices so
+     * duplicate and out-of-order requests cannot change the caller's array. */
+    zx_value heights = u_eval(row_height), indices = zxv_array();
+    if (u_length(heights) != count_rows) {
+      zxv_throw(zxv_string("Missing row measurements"));
+    }
+    for (size_t i = 0; i < u_length(retained); ++i) {
+      double index = u_at_number(retained, i);
+      if (index >= 0 && index < count_rows && floor(index) == index) {
+        u_push(indices, zxv_number(index));
+      }
+    }
+    size_t length = u_length(indices), next = 0;
+    sort_indices(indices, length);
+    for (size_t i = 0; i < count_rows; ++i) {
+      double h = u_at_number(heights, i);
+      if (!(h > 0 && isfinite(h))) {
+        zxv_throw(zxv_string("Invalid row measurement"));
+      }
+      if (next < length && u_at_number(indices, next) == i) {
+        render_row(props, rows, i, total, h, &previous_end, &memo);
+        do {
+          ++next;
+        } while (next < length && u_at_number(indices, next) == i);
+      }
+      total += h;
+    }
   } else {
     zx_value heights = u_eval(row_height);
     double first = count_rows, end = count_rows;

@@ -23,7 +23,7 @@ measure rows after rendering. Pass `count`, `rowHeight`, `id`, a stable
 `rowKey(index)` and `render(rowScope, index)`. A row keeps its own remembered
 values across moves while mounted. Removing a row disposes its slots. Use
 `version` to invalidate a stable renderer when its external inputs change.
-Fixed-height callers can supply `mountedRows`. The list subscribes to row
+Fixed and variable height lists can supply `mountedRows`. The list subscribes to row
 reads and schedules the parent root when the row changes.
 
 Run `../../ziran run tests/composition-list.ts` for list movement, viewport

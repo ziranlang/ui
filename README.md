@@ -55,7 +55,7 @@ its height, including margins.
 />
 ```
 
-For fixed-height lists that track scrolling themselves, `mountedRows` returns
+For lists that track scrolling themselves, `mountedRows` returns
 all indices to mount, including the visible rows, overscan and focused rows.
 It replaces automatic measurement and `retain`. Gaps still contribute their
 full height. An empty set reserves the entire extent without building rows.
