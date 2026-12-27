@@ -49,6 +49,15 @@ export interface ScaffoldPadding {
   right: number | (() => number);
 }
 
+export interface LinearOptions {
+  modifier?: string;
+  verticalArrangement?: number | string;
+  horizontalArrangement?: number | string;
+  horizontalAlignment?: string;
+  verticalAlignment?: string;
+  content: (arg0: Scope, arg1: { axis: string }) => any;
+}
+
 export declare const writeState: <T>(arg0: State<T>, arg1: T) => boolean;
 export declare const readState: <T>(arg0: Scope | null, arg1: State<T>) => T;
 export declare const mutableState: <T>(arg0: T) => State<T>;
@@ -107,6 +116,13 @@ export declare function emitScaffold(
   arg1: string,
   arg2: ScaffoldSlots,
   arg3: (arg0: Scope, arg1: ScaffoldPadding) => any
+): void;
+
+export declare function emitLinear(
+  arg0: Scope,
+  arg1: string,
+  arg2: string,
+  arg3: LinearOptions
 ): void;
 
 export declare function createComposition(

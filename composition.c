@@ -556,10 +556,82 @@ static zx_value snackbar_style(zx_value padding, zx_value args) {
                   "px");
 }
 
-static zx_value scaffold_slot(zx_value scope, zx_value site, zx_value name, zx_value fn,
-                              zx_value value) {
+static zx_value layout_slot(zx_value scope, zx_value site, zx_value name, zx_value fn,
+                            zx_value value) {
   zx_value inputs = zxv_list(fn, value);
   return group_result(scope, site, name, inputs, zxv_bind(draw_item, inputs), 1);
+}
+
+/* Foundation's Row and Column share a main axis arrangement. The host
+ * resolves density before supplying lengths. A nested layout collects its
+ * own emissions, so grandchildren never become siblings of their parent. */
+static zx_value axis_alignment(zx_value value, int main_axis) {
+  if (u_is_undefined(value) || u_is(value, "start")) {
+    return zxv_string("flex-start");
+  }
+  if (u_is(value, "end")) {
+    return zxv_string("flex-end");
+  }
+  if (u_is(value, "center")) {
+    return value;
+  }
+  if (main_axis && (u_is(value, "space-between") || u_is(value, "space-around") ||
+                    u_is(value, "space-evenly"))) {
+    return value;
+  }
+  zxv_throw(zxv_string("Invalid linear layout alignment"));
+  return zxv_undefined();
+}
+
+static zx_value emit_linear(zx_value scope, zx_value site, zx_value axis,
+                            zx_value options) {
+  check_active(scope);
+  int column = u_is(axis, "column");
+  if (!column && !u_is(axis, "row")) {
+    zxv_throw(zxv_string("Invalid linear layout axis"));
+  }
+  zx_value content = u_get(options, "content");
+  if (!u_is_function(content)) {
+    zxv_throw(zxv_string("Linear layout requires content"));
+  }
+  zx_value arrangement = column ? u_get(options, "verticalArrangement")
+                                : u_get(options, "horizontalArrangement");
+  zx_value alignment = column ? u_get(options, "horizontalAlignment")
+                              : u_get(options, "verticalAlignment");
+  zx_value style = zxv_concat(zxv_string("display:flex;flex-direction:"), axis);
+  style = zxv_concat(u_suffix(style, ";align-items:"), axis_alignment(alignment, 0));
+  if (zxv_is_number(arrangement)) {
+    double gap = zxv_as_number(arrangement);
+    if (!isfinite(gap) || gap < 0) {
+      zxv_throw(zxv_string("Invalid linear layout spacing"));
+    }
+    style = u_number_suffix(u_suffix(style, ";gap:"), gap, "px");
+  } else {
+    style = zxv_concat(u_suffix(style, ";justify-content:"),
+                       axis_alignment(arrangement, 1));
+  }
+  zx_value modifier = u_get(options, "modifier");
+  if (!u_is_undefined(modifier)) {
+    if (!zxv_is_string(modifier)) {
+      zxv_throw(zxv_string("Expected resolved layout modifier"));
+    }
+    style = zxv_concat(u_suffix(style, ";"), modifier);
+  }
+  zx_value receiver =
+      column ? u_get(scope, "columnReceiver") : u_get(scope, "rowReceiver");
+  if (u_is_undefined(receiver)) {
+    receiver = zxv_record("axis", axis);
+    if (column) {
+      u_set(scope, "columnReceiver", receiver);
+    } else {
+      u_set(scope, "rowReceiver", receiver);
+    }
+  }
+  zx_value children = layout_slot(scope, site, axis, content, receiver);
+  zx_value node = u_node("div", "", children);
+  u_attr(node, "style", style);
+  emit_node(scope, node);
+  return zxv_undefined();
 }
 
 static zx_value scaffold_bar(zx_value scope, zx_value site, zx_value fn,
@@ -568,7 +640,7 @@ static zx_value scaffold_bar(zx_value scope, zx_value site, zx_value fn,
     return zxv_undefined();
   }
   zx_value name = zxv_string(edge), id = zxv_concat(u_suffix(site, "-"), name);
-  zx_value child = scaffold_slot(scope, site, name, fn, zxv_undefined());
+  zx_value child = layout_slot(scope, site, name, fn, zxv_undefined());
   if (u_is_undefined(child) || u_is_null(child)) {
     return zxv_undefined();
   }
@@ -597,13 +669,13 @@ static zx_value emit_scaffold(zx_value scope, zx_value site, zx_value slots,
   zx_value host = u_get(slots, "snackbarHost"), snack = zxv_undefined();
   if (u_is_function(host)) {
     zx_value child =
-        scaffold_slot(scope, site, zxv_string("snackbar"), host, zxv_undefined());
+        layout_slot(scope, site, zxv_string("snackbar"), host, zxv_undefined());
     if (!u_is_undefined(child) && !u_is_null(child)) {
       snack = u_node("div", "", child);
       u_attr(snack, "style", zxv_bind(snackbar_style, padding));
     }
   }
-  zx_value body = scaffold_slot(scope, site, zxv_string("content"), content, padding);
+  zx_value body = layout_slot(scope, site, zxv_string("content"), content, padding);
   zx_value layers = zxv_list(body);
   if (zxv_truth(top)) {
     u_push(layers, top);
@@ -633,6 +705,13 @@ static void zx_module_init(void) {
       "export declare function "
       "emitLazyColumn(scope:Scope,site:string,options:any,sections:LazySection[]):void;"
       "\n"
+      "export interface LinearOptions "
+      "{modifier?:string;verticalArrangement?:number|string;"
+      "horizontalArrangement?:number|string;horizontalAlignment?:string;"
+      "verticalAlignment?:string;"
+      "content:(scope:Scope,receiver:{axis:string})=>any;}\n"
+      "export declare function "
+      "emitLinear(scope:Scope,site:string,axis:string,options:LinearOptions):void;\n"
       "export interface ScaffoldSlots "
       "{topBar?:(scope:Scope)=>any;bottomBar?:(scope:Scope)=>any;"
       "snackbarHost?:(scope:Scope)=>any;contentWindowInsets?:ScaffoldPadding;}\n"
@@ -671,6 +750,7 @@ static void zx_module_init(void) {
       "export declare function readState<T>(scope:Scope|null,state:State<T>):T;\n"
       "export declare function writeState<T>(state:State<T>,value:T):boolean;\n");
   zxv_export("createComposition", zxv_callback(create_composition));
+  zxv_export("emitLinear", zxv_callback(emit_linear));
   zxv_export("emitScaffold", zxv_callback(emit_scaffold));
   zxv_export("emitLazyColumn", zxv_callback(emit_lazy_column));
   zxv_export("composeLazyList", zxv_callback(compose_lazy_list));

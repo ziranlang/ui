@@ -70,3 +70,12 @@ change within a live composition. They are not persisted across recreation.
 Groups match by site, scalar key and occurrence. Lists include mounted rows,
 including a pending restore before measurement. The host owns persistence and
 must dispose the old root. Run `../../ziran run tests/saveable.ts` here.
+
+`emitLinear(scope, site, axis, options)` emits a row or column and groups
+its children's nodes in order. The content callback receives the child scope
+and an axis receiver. Use `verticalArrangement` and `horizontalAlignment`
+for a column, or `horizontalArrangement` and `verticalAlignment` for a row.
+Arrangements accept a nonnegative pixel gap, start, center, end, space-between,
+space-around or space-evenly. Alignment accepts start, center or end. The
+optional modifier is a resolved ZX style string. Test with
+`../../ziran run tests/linear.ts` from this directory.

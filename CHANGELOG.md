@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Rows and columns group nested content with independent spacing and alignment.
+
 - Compositions can restore saved fields and keyed list rows after screen recreation.
 
 - Scaffolds keep bar state, pass measured padding to content and place snackbars above the bottom bar.
