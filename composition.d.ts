@@ -77,19 +77,60 @@ export interface ButtonColors {
 
 export interface MaterialOptions {
   modifier?: string;
+  onDraw?: (arg0: any) => void;
   colorScheme?: any;
   shapes?: any;
   typography?: any;
   shape?: number;
+  text?: string;
+  style?: any;
+  fontSize?: number;
+  lineHeight?: number;
+  fontWeight?: number;
+  letterSpacing?: number;
+  overflow?: string;
+  textAlign?: string;
+  softWrap?: boolean;
+  minLines?: number;
+  maxLines?: number;
+  containerColor?: number;
+  tonalElevation?: number;
+  enabled?: boolean;
+  selected?: boolean;
+  onClick?: () => void;
+  alwaysShowLabel?: boolean;
+  label?: (arg0: Scope) => any;
+  icon?: (arg0: Scope) => any;
+  leadingIcon?: (arg0: Scope) => any;
+  trailingIcon?: (arg0: Scope) => any;
+  description?: string;
+  liveRegion?: string;
+  value?: number;
+  valueRange?: number[];
+  steps?: number;
+  onValueChange?: (arg0: string) => void;
+  onValueChangeFinished?: () => void;
+  checked?: boolean;
+  onCheckedChange?: ((arg0: boolean) => void) | null;
   color?: number;
   contentColor?: number;
-  colors?: ButtonColors;
+  colors?: ButtonColors | NavigationColors;
   content?: (arg0: Scope, arg1: any) => any;
   headlineContent?: (arg0: Scope) => any;
   supportingContent?: (arg0: Scope) => any;
   trailingContent?: (arg0: Scope) => any;
   leadingContent?: (arg0: Scope) => any;
   overlineContent?: (arg0: Scope) => any;
+}
+
+export interface NavigationColors {
+  selectedIconColor?: number;
+  selectedTextColor?: number;
+  indicatorColor?: number;
+  unselectedIconColor?: number;
+  unselectedTextColor?: number;
+  disabledIconColor?: number;
+  disabledTextColor?: number;
 }
 
 export interface OutlinedFieldOptions {
@@ -172,12 +213,14 @@ export declare const remember: <T>(
   arg3: () => T,
   arg4?: (arg0: T) => void
 ) => T;
+
 export declare function composeEffect(
   arg0: Scope,
   arg1: string | number,
   arg2: unknown[],
   arg3: () => () => void
 ): void;
+
 export declare const composeGroup: <T>(
   arg0: Scope,
   arg1: string | number,

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Compose draws measured charts, styled text, navigation, filter chips, labeled switches and sliders.
 - Compose effects start after successful rendering and cancel on key changes or removal.
 - Material surfaces, cards and list items inherit scoped colors and shapes.
 - FlowRow wraps items to fit the available width and spaces each line independently.

@@ -694,6 +694,8 @@ static zx_value layout_slot(zx_value scope, zx_value site, zx_value name, zx_val
   return group_result(scope, site, name, inputs, zxv_bind(draw_item, inputs), COLLECT);
 }
 
+static void control_semantics(zx_value, zx_value);
+
 static zx_value layout_modifier(zx_value style, zx_value options) {
   zx_value modifier = u_get(options, "modifier");
   if (!u_is_undefined(modifier)) {
@@ -773,7 +775,9 @@ static zx_value emit_box(zx_value scope, zx_value site, zx_value options) {
     }
     box_items(items, layout_slot(scope, site, zxv_string("box"), content, receiver));
   }
-  emit_node(scope, u_element(zxv_string("div"), zxv_record("style", style), items));
+  zx_value node = u_element(zxv_string("div"), zxv_record("style", style), items);
+  control_semantics(node, options);
+  emit_node(scope, node);
   return zxv_undefined();
 }
 
@@ -843,6 +847,7 @@ static zx_value emit_linear(zx_value scope, zx_value site, zx_value axis,
   zx_value children = layout_slot(scope, site, axis, content, receiver);
   zx_value node = u_node("div", "", children);
   u_attr(node, "style", style);
+  control_semantics(node, options);
   emit_node(scope, node);
   return zxv_undefined();
 }
@@ -884,19 +889,20 @@ static zx_value emit_flow_row(zx_value scope, zx_value site, zx_value options) {
       layout_slot(scope, site, zxv_string("flowRow"), content, receiver);
   zx_value node = u_node("div", "", children);
   u_attr(node, "style", style);
+  control_semantics(node, options);
   emit_node(scope, node);
   return zxv_undefined();
 }
 
 /* Compose colors arrive as 32-bit sRGB ARGB values. Keep all eight bits of
  * alpha, including transparent backgrounds for text and outlined buttons. */
-static zx_value button_color(zx_value style, zx_value value) {
+static zx_value material_color(zx_value style, zx_value value) {
   if (!zxv_is_number(value)) {
-    zxv_throw(zxv_string("Expected an ARGB button color"));
+    zxv_throw(zxv_string("Expected an ARGB material color"));
   }
   double raw = zxv_as_number(value);
   if (!isfinite(raw) || raw < 0 || raw > 4294967295.0 || raw != floor(raw)) {
-    zxv_throw(zxv_string("Invalid ARGB button color"));
+    zxv_throw(zxv_string("Invalid ARGB material color"));
   }
   uint32_t color = (uint32_t)raw;
   style = u_number_suffix(u_suffix(style, "rgba("), (color >> 16) & 255, ",");
@@ -972,9 +978,441 @@ static void list_content(zx_value scope, zx_value site, zx_value options,
   u_push(nodes, u_node("div", slot, body));
 }
 
+static zx_value outlined_id(zx_value, zx_value);
+static zx_value outlined_slot(zx_value, zx_value, zx_value, zx_value);
+static double text_lines(zx_value, double);
+
+static void control_semantics(zx_value node, zx_value options) {
+  zx_value label = u_get(options, "description"), live = u_get(options, "liveRegion");
+  if (zxv_is_string(label)) {
+    u_attr(node, "aria-label", label);
+  }
+  if (zxv_is_string(live)) {
+    u_attr(node, "aria-live", live);
+  }
+}
+
+static zx_value emit_control(zx_value scope, zx_value site, zx_value options,
+                             int slider) {
+  zx_value node =
+      u_node("input", slider ? "ziran-slider" : "ziran-switch", zxv_undefined());
+  zx_value id =
+      remember(scope, site, zxv_array(), zxv_bind(outlined_id, scope), zxv_undefined());
+  u_attr(node, "id", id);
+  int enabled = !zxv_equal(u_get(options, "enabled"), zxv_boolean(0));
+  zx_value change =
+      slider ? u_get(options, "onValueChange") : u_get(options, "onCheckedChange");
+  if (!u_is_function(change) && !(u_is_null(change) && !slider)) {
+    zxv_throw(zxv_string("Missing control change callback"));
+  }
+  control_semantics(node, options);
+  if (slider) {
+    zx_value range = u_get(options, "valueRange"), steps = u_get(options, "steps"),
+             current = u_get(options, "value");
+    double low = 0, high = 1;
+    if (!u_is_undefined(range)) {
+      if (!zxv_is_array(range) || u_length(range) != 2) {
+        zxv_throw(zxv_string("Invalid Slider range"));
+      }
+      low = zxv_as_number(u_at(range, 0));
+      high = zxv_as_number(u_at(range, 1));
+    }
+    double count = u_is_undefined(steps) ? 0 : zxv_as_number(steps);
+    if (!isfinite(low) || !isfinite(high) || high < low || !isfinite(count) ||
+        count < 0 || floor(count) != count || !zxv_is_number(current)) {
+      zxv_throw(zxv_string("Invalid Slider dimensions"));
+    }
+    double value = zxv_as_number(current);
+    value = value < low ? low : value > high ? high : value;
+    u_attr(node, "type", zxv_string("range"));
+    u_attr(node, "min", zxv_to_string(zxv_number(low)));
+    u_attr(node, "max", zxv_to_string(zxv_number(high)));
+    u_attr(node, "value", zxv_to_string(zxv_number(value)));
+    u_attr(node, "step",
+           count && high > low ? zxv_to_string(zxv_number((high - low) / (count + 1)))
+                               : zxv_string("any"));
+    u_attr(
+        node, "style",
+        layout_modifier(zxv_string("width:100%;min-width:0;min-height:48px"), options));
+    if (enabled) {
+      u_attr(node, "onInput", change);
+      zx_value done = u_get(options, "onValueChangeFinished");
+      if (u_is_function(done)) {
+        u_attr(node, "onChange", done);
+      }
+    }
+  } else {
+    u_attr(node, "type", zxv_string("checkbox"));
+    u_attr(node, "role", zxv_string("switch"));
+    u_attr(node, "checked", u_get(options, "checked"));
+    u_attr(node, "style",
+           layout_modifier(zxv_string("width:52px;height:32px;border-radius:16px"),
+                           options));
+    if (u_is_null(change)) {
+      enabled = 0;
+    }
+    if (enabled) {
+      u_attr(node, "onChange", change);
+    }
+  }
+  u_attr(node, "disabled", zxv_boolean(!enabled));
+  emit_node(scope, node);
+  return zxv_undefined();
+}
+
+static zx_value text_option(zx_value options, zx_value base, const char *name) {
+  zx_value key = zxv_string(name), value = zxv_get(options, key);
+  if ((u_is_undefined(value) || u_is_null(value)) && u_is_object(base)) {
+    value = zxv_get(base, key);
+  }
+  return value;
+}
+
+static zx_value text_metric(zx_value style, zx_value value, const char *prop,
+                            const char *unit) {
+  if (u_is_undefined(value) || u_is_null(value)) {
+    return style;
+  }
+  if (!zxv_is_number(value) || !isfinite(zxv_as_number(value))) {
+    zxv_throw(zxv_string("Invalid text metric"));
+  }
+  return u_number_suffix(u_suffix(style, prop), zxv_as_number(value), unit);
+}
+
+static zx_value emit_text(zx_value scope, zx_value options) {
+  zx_value text = u_get(options, "text");
+  if (!zxv_is_string(text)) {
+    zxv_throw(zxv_string("Expected a string for Text"));
+  }
+  zx_value base = u_get(options, "style");
+  if (u_is_undefined(base)) {
+    zx_value typography = material_value(scope, zxv_string("typography"));
+    if (u_is_object(typography)) {
+      base = u_get(typography, "bodyLarge");
+    }
+  }
+  zx_value style = zxv_string("display:block;min-width:0");
+  zx_value color = text_option(options, base, "color");
+  if (!u_is_undefined(color)) {
+    style = material_color(u_suffix(style, ";color:"), color);
+  }
+  style =
+      text_metric(style, text_option(options, base, "fontSize"), ";font-size:", "px");
+  style =
+      text_metric(style, text_option(options, base, "fontWeight"), ";font-weight:", "");
+  style = text_metric(style, text_option(options, base, "letterSpacing"),
+                      ";letter-spacing:", "px");
+  zx_value height = text_option(options, base, "lineHeight");
+  style = text_metric(style, height, ";line-height:", "px");
+  zx_value alignment = text_option(options, base, "textAlign");
+  if (zxv_is_string(alignment)) {
+    style = zxv_concat(u_suffix(style, ";text-align:"), alignment);
+  }
+  zx_value overflow = u_get(options, "overflow"), wrap = u_get(options, "softWrap");
+  double min = text_lines(u_get(options, "minLines"), 1),
+         max = text_lines(u_get(options, "maxLines"), 2147483647);
+  if (min > max) {
+    zxv_throw(zxv_string("Text minLines exceeds maxLines"));
+  }
+  if (min > 1) {
+    if (!zxv_is_number(height)) {
+      zxv_throw(zxv_string("Text minLines needs resolved line height"));
+    }
+    style = u_number_suffix(u_suffix(style, ";min-height:"),
+                            min * zxv_as_number(height), "px");
+  }
+  if (max == 1 || (!u_is_undefined(wrap) && !zxv_truth(wrap))) {
+    style = u_suffix(style, ";white-space:nowrap");
+  } else {
+    style = u_suffix(style, ";white-space:pre-wrap");
+  }
+  if (!u_is(overflow, "visible")) {
+    style = u_suffix(style, ";overflow:hidden");
+    if (u_is(overflow, "ellipsis")) {
+      style = u_suffix(style, ";text-overflow:ellipsis");
+    }
+    if (max > 1 && max < 2147483647) {
+      style = u_number_suffix(u_suffix(style, ";line-clamp:"), max, "");
+    }
+  }
+  zx_value node = u_node("span", "ziran-material-text", text);
+  u_attr(node, "style", layout_modifier(style, options));
+  control_semantics(node, options);
+  emit_node(scope, node);
+  return zxv_undefined();
+}
+
+static zx_value selection_color(zx_value style, const char *property, zx_value colors,
+                                const char *role, zx_value theme) {
+  zx_value color =
+      u_is_object(colors) ? zxv_get(colors, zxv_string(role)) : zxv_undefined();
+  if (u_is_undefined(color)) {
+    color = theme;
+  }
+  return u_is_undefined(color) ? style
+                               : material_color(u_suffix(style, property), color);
+}
+
+static zx_value emit_navigation(zx_value scope, zx_value site, zx_value options) {
+  zx_value content = u_get(options, "content");
+  if (!u_is_function(content)) {
+    zxv_throw(zxv_string("Navigation bar requires content"));
+  }
+  zx_value style =
+      zxv_string("display:flex;align-items:center;width:100%;min-height:80px;gap:8px");
+  style = selection_color(style, ";background:", options, "containerColor",
+                          material_role(scope, "surfaceContainer"));
+  style = selection_color(style, ";color:", options, "contentColor",
+                          material_role(scope, "onSurface"));
+  zx_value elevation = u_get(options, "tonalElevation");
+  if (!u_is_undefined(elevation) && zxv_as_number(elevation) != 0) {
+    zxv_throw(zxv_string("Unsupported navigation tonal elevation"));
+  }
+  zx_value receiver = u_get(scope, "rowReceiver");
+  if (u_is_undefined(receiver)) {
+    receiver = zxv_record("axis", zxv_string("row"));
+    u_set(scope, "rowReceiver", receiver);
+  }
+  zx_value body = layout_slot(scope, site, zxv_string("navigation"), content, receiver);
+  zx_value node = u_node("nav", "ziran-navigation", body);
+  u_attr(node, "role", zxv_string("tablist"));
+  u_attr(node, "style", layout_modifier(style, options));
+  control_semantics(node, options);
+  emit_node(scope, node);
+  return zxv_undefined();
+}
+
+static zx_value emit_selection(zx_value scope, zx_value site, zx_value options,
+                               int chip) {
+  zx_value action = u_get(options, "onClick"), active = u_get(options, "enabled"),
+           chosen = u_get(options, "selected");
+  if (!u_is_function(action) ||
+      (!zxv_equal(chosen, zxv_boolean(0)) && !zxv_equal(chosen, zxv_boolean(1)))) {
+    zxv_throw(zxv_string("Expected selected and onClick"));
+  }
+  int enabled = u_is_undefined(active) || zxv_truth(active),
+      selected = zxv_truth(chosen);
+  zx_value colors = u_get(options, "colors"), body = zxv_array();
+  zx_value style =
+      zxv_string(chip ? "display:flex;align-items:center;gap:8px;min-height:32px;"
+                        "border-radius:8px;padding:0 16px"
+                      : "display:flex;flex-direction:column;align-items:center;justify-"
+                        "content:center;flex:1;min-width:0;gap:4px;min-height:64px;"
+                        "background:transparent;border:none");
+  if (chip) {
+    style = u_suffix(
+        style,
+        selected
+            ? ";border:none;background:var(--md-sys-color-secondary-container,#e8def8)"
+            : ";border:1px solid "
+              "var(--md-sys-color-outline,#79747e);background:transparent");
+    if (selected) {
+      style = selection_color(style, ";background:", colors, "containerColor",
+                              material_role(scope, "secondaryContainer"));
+    }
+    zx_value leading = outlined_slot(scope, site, options, zxv_string("leadingIcon"));
+    if (zxv_truth(leading)) {
+      u_push(body, leading);
+    }
+  } else {
+    zx_value icon = outlined_slot(scope, site, options, zxv_string("icon"));
+    if (u_is_undefined(icon)) {
+      zxv_throw(zxv_string("Navigation item requires icon"));
+    }
+    zx_value part = u_node("div", "ziran-navigation-icon", icon);
+    zx_value pill = zxv_string("display:flex;align-items:center;justify-content:center;"
+                               "width:64px;height:32px;border-radius:16px");
+    if (selected) {
+      pill =
+          u_suffix(pill, ";background:var(--md-sys-color-secondary-container,#e8def8)");
+      pill = selection_color(pill, ";background:", colors, "indicatorColor",
+                             material_role(scope, "secondaryContainer"));
+    }
+    pill = selection_color(
+        pill, ";color:", colors,
+        !enabled   ? "disabledIconColor"
+        : selected ? "selectedIconColor"
+                   : "unselectedIconColor",
+        material_role(scope, selected ? "onSecondaryContainer" : "onSurfaceVariant"));
+    u_attr(part, "style", pill);
+    u_push(body, part);
+  }
+  zx_value always = u_get(options, "alwaysShowLabel");
+  if (chip || selected || u_is_undefined(always) || zxv_truth(always)) {
+    zx_value label = outlined_slot(scope, site, options, zxv_string("label"));
+    if (!u_is_undefined(label)) {
+      u_push(body, label);
+    } else if (chip) {
+      zxv_throw(zxv_string("FilterChip requires label"));
+    }
+  }
+  if (chip) {
+    zx_value trailing = outlined_slot(scope, site, options, zxv_string("trailingIcon"));
+    if (zxv_truth(trailing)) {
+      u_push(body, trailing);
+    }
+  }
+  style = selection_color(
+      style, ";color:", colors,
+      !enabled   ? "disabledTextColor"
+      : selected ? "selectedTextColor"
+                 : "unselectedTextColor",
+      material_role(scope, selected ? (chip ? "onSecondaryContainer" : "onSurface")
+                                    : "onSurfaceVariant"));
+  zx_value node =
+      u_node("button", chip ? "ziran-filter-chip" : "ziran-destination", body);
+  u_attr(node, "type", zxv_string("button"));
+  if (chip) {
+    u_attr(node, "aria-pressed", zxv_string(selected ? "true" : "false"));
+  } else {
+    u_attr(node, "role", zxv_string("tab"));
+    u_attr(node, "aria-selected", zxv_string(selected ? "true" : "false"));
+  }
+  if (enabled) {
+    u_attr(node, "onClick", action);
+  } else {
+    u_attr(node, "disabled", zxv_boolean(1));
+    if (!u_is_object(colors) || u_is_undefined(u_get(colors, "disabledTextColor"))) {
+      style = u_suffix(style, ";opacity:0.38");
+    }
+  }
+  u_attr(node, "style", layout_modifier(style, options));
+  control_semantics(node, options);
+  emit_node(scope, node);
+  return zxv_undefined();
+}
+
+/* Redraw after measurement and on state updates. Layout reports logical units
+ * in the same coordinate space as the host vector renderer. */
+static zx_value canvas_initial(zx_value unused, zx_value args) {
+  (void)unused;
+  (void)args;
+  return mutable_state(zxv_null());
+}
+
+static zx_value canvas_resize(zx_value state, zx_value args) {
+  zx_value box = u_at(args, 0), prev = read_state(zxv_null(), state);
+  double width = u_num(box, "width"), height = u_num(box, "height");
+  if (u_is_object(prev) && u_num(prev, "width") == width &&
+      u_num(prev, "height") == height) {
+    return zxv_boolean(0);
+  }
+  return write_state(state, zxv_record("width", zxv_number(width), "height",
+                                       zxv_number(height), "minDimension",
+                                       zxv_number(fmin(width, height)), "maxDimension",
+                                       zxv_number(fmax(width, height))));
+}
+
+static zx_value canvas_shape(zx_value op, zx_value size) {
+  zx_value kind = u_get(op, "kind"),
+           paint = material_color(zxv_string(""), u_get(op, "color"));
+  if (!u_is(kind, "line") && !u_is(kind, "circle") && !u_is(kind, "rect")) {
+    zxv_throw(zxv_string("Unknown canvas command"));
+  }
+  zx_value node = u_node(u_is(kind, "line")     ? "line"
+                         : u_is(kind, "circle") ? "circle"
+                                                : "rect",
+                         "", zxv_undefined());
+  zx_value stroke = u_get(op, "style");
+  if (u_is(kind, "line")) {
+    zx_value a = u_get(op, "start"), b = u_get(op, "end"), cap = u_get(op, "cap");
+    u_attr(node, "x1", u_get(a, "x"));
+    u_attr(node, "y1", u_get(a, "y"));
+    u_attr(node, "x2", u_get(b, "x"));
+    u_attr(node, "y2", u_get(b, "y"));
+    stroke = u_get(op, "strokeWidth");
+    if (u_is_undefined(stroke)) {
+      stroke = zxv_number(0);
+    }
+    if (zxv_is_string(cap)) {
+      u_attr(node, "stroke-linecap", cap);
+    }
+  } else if (u_is(kind, "circle")) {
+    zx_value center = u_get(op, "center"), radius = u_get(op, "radius");
+    u_attr(node, "cx",
+           u_is_object(center) ? u_get(center, "x")
+                               : zxv_number(u_num(size, "width") / 2));
+    u_attr(node, "cy",
+           u_is_object(center) ? u_get(center, "y")
+                               : zxv_number(u_num(size, "height") / 2));
+    u_attr(node, "r",
+           u_is_undefined(radius) ? zxv_number(u_num(size, "minDimension") / 2)
+                                  : radius);
+  } else {
+    zx_value start = u_get(op, "topLeft"), extent = u_get(op, "size");
+    double x = u_is_object(start) ? u_num(start, "x") : 0,
+           y = u_is_object(start) ? u_num(start, "y") : 0;
+    u_attr(node, "x", zxv_number(x));
+    u_attr(node, "y", zxv_number(y));
+    u_attr(node, "width",
+           u_is_object(extent) ? u_get(extent, "width")
+                               : zxv_number(u_num(size, "width") - x));
+    u_attr(node, "height",
+           u_is_object(extent) ? u_get(extent, "height")
+                               : zxv_number(u_num(size, "height") - y));
+  }
+  if (zxv_is_number(stroke)) {
+    u_attr(node, "fill", zxv_string("none"));
+    u_attr(node, "stroke", paint);
+    u_attr(node, "stroke-width", zxv_as_number(stroke) == 0 ? zxv_number(1) : stroke);
+  } else {
+    u_attr(node, "fill", paint);
+  }
+  return node;
+}
+
+static zx_value emit_canvas(zx_value scope, zx_value site, zx_value options) {
+  zx_value state = remember(scope, site, zxv_array(),
+                            zxv_bind(canvas_initial, zxv_null()), zxv_undefined());
+  zx_value size = read_state(scope, state), children = zxv_array();
+  if (u_is_object(size) && u_num(size, "width") > 0 && u_num(size, "height") > 0) {
+    zx_value commands = zxv_array(),
+             center = zxv_record("x", zxv_number(u_num(size, "width") / 2), "y",
+                                 zxv_number(u_num(size, "height") / 2));
+    zxv_call1(u_get(options, "onDraw"),
+              zxv_record("size", size, "center", center, "commands", commands));
+    zx_value shapes = zxv_array();
+    for (size_t i = 0; i < u_length(commands); i++) {
+      u_push(shapes, canvas_shape(u_at(commands, i), size));
+    }
+    zx_value bounds =
+        u_number_suffix(u_number_suffix(zxv_string("0 0 "), u_num(size, "width"), " "),
+                        u_num(size, "height"), "");
+    zx_value props = zxv_record("viewBox", bounds, "width", u_get(size, "width"),
+                                "height", u_get(size, "height"), "style",
+                                zxv_string("position:absolute;top:0;left:0"));
+    u_push(children, u_element(zxv_string("svg"), props, shapes));
+  }
+  zx_value surface = u_element(
+      zxv_string("div"),
+      zxv_record("style", zxv_string("position:relative;width:100%;height:100%"),
+                 "onLayout", zxv_bind(canvas_resize, state)),
+      children);
+  zx_value node = u_node("div", "ziran-canvas", surface);
+  control_semantics(node, options);
+  u_attr(node, "style", layout_modifier(zxv_string("box-sizing:border-box"), options));
+  emit_node(scope, node);
+  return zxv_undefined();
+}
+
 static zx_value emit_material(zx_value scope, zx_value site, zx_value variant,
                               zx_value options) {
   check_active(scope);
+  if (u_is(variant, "text")) {
+    return emit_text(scope, options);
+  }
+  if (u_is(variant, "canvas")) {
+    return emit_canvas(scope, site, options);
+  }
+  if (u_is(variant, "switch") || u_is(variant, "slider")) {
+    return emit_control(scope, site, options, u_is(variant, "slider"));
+  }
+  if (u_is(variant, "navigation")) {
+    return emit_navigation(scope, site, options);
+  }
+  if (u_is(variant, "destination") || u_is(variant, "filter")) {
+    return emit_selection(scope, site, options, u_is(variant, "filter"));
+  }
   int list = u_is(variant, "list-item"), card = u_is(variant, "card"),
       theme = u_is(variant, "theme");
   if (!list && !card && !theme && !u_is(variant, "surface")) {
@@ -1008,10 +1446,10 @@ static zx_value emit_material(zx_value scope, zx_value site, zx_value variant,
     fg = material_role(scope, "onSurface");
   }
   if (!u_is_undefined(bg)) {
-    style = button_color(u_suffix(style, ";background:"), bg);
+    style = material_color(u_suffix(style, ";background:"), bg);
   }
   if (!u_is_undefined(fg)) {
-    style = button_color(u_suffix(style, ";color:"), fg);
+    style = material_color(u_suffix(style, ";color:"), fg);
   }
   zx_value shape = u_get(options, "shape");
   if (card && u_is_undefined(shape)) {
@@ -1054,6 +1492,7 @@ static zx_value emit_material(zx_value scope, zx_value site, zx_value variant,
                             zxv_record("className", zxv_string("ziran-material")),
                             zxv_is_array(body) ? body : u_children(body));
   u_attr(node, "style", layout_modifier(style, options));
+  control_semantics(node, options);
   emit_node(scope, node);
   return zxv_undefined();
 }
@@ -1110,7 +1549,7 @@ static zx_value emit_button(zx_value scope, zx_value site, zx_value variant,
                                   : button_dimension(style, padding);
   style = u_suffix(style, ";background:");
   if (!u_is_undefined(background)) {
-    style = button_color(style, background);
+    style = material_color(style, background);
   } else if (text || outlined) {
     style = u_suffix(style, "transparent");
   } else if (!enabled) {
@@ -1121,7 +1560,7 @@ static zx_value emit_button(zx_value scope, zx_value site, zx_value variant,
   }
   style = u_suffix(style, ";color:");
   if (!u_is_undefined(foreground)) {
-    style = button_color(style, foreground);
+    style = material_color(style, foreground);
   } else if (!enabled) {
     style = u_suffix(style, "rgba(29,27,32,0.38)");
   } else if (tonal) {
@@ -1145,6 +1584,7 @@ static zx_value emit_button(zx_value scope, zx_value site, zx_value variant,
   } else {
     u_attr(node, "disabled", zxv_boolean(1));
   }
+  control_semantics(node, options);
   emit_node(scope, node);
   return zxv_undefined();
 }
@@ -1293,13 +1733,13 @@ static zx_value outlined_mode(zx_value keyboard) {
   return zxv_undefined();
 }
 
-static double outlined_lines(zx_value count, double initial) {
+static double text_lines(zx_value count, double initial) {
   if (u_is_undefined(count)) {
     return initial;
   }
   double n = u_value_number(count);
   if (!zxv_is_number(count) || !(n >= 1 && n <= 2147483647 && n == floor(n))) {
-    zxv_throw(zxv_string("Expected a positive OutlinedTextField line count"));
+    zxv_throw(zxv_string("Expected a positive text line count"));
   }
   return n;
 }
@@ -1324,6 +1764,7 @@ static zx_value emit_outlined_field(zx_value scope, zx_value site, zx_value opti
       remember(scope, site, zxv_array(), zxv_bind(outlined_id, scope), zxv_undefined());
   zx_value editor =
       u_node(single ? "input" : "textarea", "ziran-outlined-editor", zxv_undefined());
+  control_semantics(editor, options);
   u_attr(editor, "id", id);
   u_attr(editor, "value", value);
   u_attr(editor, "type", masked ? zxv_string("password") : zxv_string("text"));
@@ -1338,8 +1779,8 @@ static zx_value emit_outlined_field(zx_value scope, zx_value site, zx_value opti
       zxv_string("width:100%;min-width:0;padding:0;border:none;background:transparent;"
                  "font-size:16px;line-height:24px");
   if (!single) {
-    double min = outlined_lines(u_get(options, "minLines"), 1);
-    double max = outlined_lines(u_get(options, "maxLines"), 2147483647);
+    double min = text_lines(u_get(options, "minLines"), 1);
+    double max = text_lines(u_get(options, "maxLines"), 2147483647);
     if (min > max) {
       zxv_throw(zxv_string("OutlinedTextField minLines exceeds maxLines"));
     }
@@ -1441,9 +1882,26 @@ static void zx_module_init(void) {
       "\n"
       "export declare function emitFlowRow(scope:Scope,site:string,"
       "options:FlowRowOptions):void;\n"
+      "export interface NavigationColors "
+      "{selectedIconColor?:number;selectedTextColor?:number;"
+      "indicatorColor?:number;unselectedIconColor?:number;unselectedTextColor?:number;"
+      "disabledIconColor?:number;disabledTextColor?:number;}\n"
       "export interface MaterialOptions "
-      "{modifier?:string;colorScheme?:any;shapes?:any;typography?:any;shape?:number;"
-      "color?:number;contentColor?:number;colors?:ButtonColors;content?:(scope:Scope,"
+      "{modifier?:string;onDraw?:(draw:any)=>void;colorScheme?:any;shapes?:any;"
+      "typography?:any;shape?:number;"
+      "text?:string;style?:any;fontSize?:number;lineHeight?:number;fontWeight?:number;"
+      "letterSpacing?:number;overflow?:string;textAlign?:string;softWrap?:boolean;"
+      "minLines?:number;maxLines?:number;containerColor?:number;tonalElevation?:number;"
+      "enabled?:boolean;selected?:boolean;onClick?:()=>void;alwaysShowLabel?:boolean;"
+      "label?:(scope:Scope)=>any;icon?:(scope:Scope)=>any;leadingIcon?:(scope:Scope)=>"
+      "any;"
+      "trailingIcon?:(scope:Scope)=>any;description?:string;liveRegion?:string;"
+      "value?:number;valueRange?:number[];steps?:number;onValueChange?:(v:string)=>"
+      "void;"
+      "onValueChangeFinished?:()=>void;checked?:boolean;onCheckedChange?:((v:boolean)=>"
+      "void)|null;"
+      "color?:number;contentColor?:number;colors?:ButtonColors|NavigationColors;"
+      "content?:(scope:Scope,"
       "receiver:any)=>any;headlineContent?:(scope:Scope)=>any;supportingContent?:("
       "scope:Scope)=>any;trailingContent?:(scope:Scope)=>any;leadingContent?:(scope:"
       "Scope)=>any;overlineContent?:(scope:Scope)=>any;}\n"

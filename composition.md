@@ -166,7 +166,7 @@ in their own group. Run `../../ziran run tests/outlined-field.ts`.
 ## Scoped Material content
 
 `emitMaterial(scope, site, variant, options)` supports `theme`, `surface`,
-`card` and `list-item`. A theme adds no layout node. `materialValue` reads
+`card`, `list-item`, `text`, `navigation`, `destination`, `filter`, `slider`, `switch` and `canvas`. A theme adds no layout node. `materialValue` reads
 `colorScheme`, `shapes` or `typography` from the nearest group that supplies
 that property, returning `undefined` when no provider supplies it. Pass new
 objects to change a theme. Nested groups retain remembered state.
@@ -175,3 +175,16 @@ Surface stacks children. Card supplies a column receiver. List items place
 leading and trailing controls around the overline, headline and supporting
 text. `../../ziran run tests/material.ts` checks theme updates, scoped shape
 selection, slot order and action delivery.
+
+Text resolves explicit attributes before the supplied style or the scoped
+body typography. Single-line ellipsis uses native text overflow. Destination
+and filter labels compose separately from activation callbacks. Sliders send
+input during motion and commit on change. Their step count excludes both ends.
+Switches deliver a boolean. Both controls keep a remembered identity and omit
+input handlers while disabled.
+
+A `canvas` measures its content after padding. The `onDraw` callback receives
+`size`, `center` and a fresh `commands` array. Append ordered `line`, `rect`
+and `circle` records in logical units. A numeric `style` strokes a shape with
+that width. Without it rectangles and circles are filled. Equal measurements
+leave the scope clean. The host renders the resulting SVG nodes directly.
