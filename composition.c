@@ -758,8 +758,8 @@ static zx_value emit_box(zx_value scope, zx_value site, zx_value options) {
       zxv_throw(zxv_string("Invalid Box content alignment"));
     }
   }
-  zx_value style = zxv_string(
-      "display:grid;grid-template-columns:1fr;grid-template-rows:1fr;align-items:");
+  zx_value style = zxv_string("position:relative;display:grid;grid-template-columns:"
+                              "1fr;grid-template-rows:1fr;align-items:");
   style = u_suffix(style, positions[index / 3]);
   style = u_suffix(u_suffix(style, ";justify-items:"), positions[index % 3]);
   style = layout_modifier(style, options);
