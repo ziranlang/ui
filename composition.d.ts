@@ -184,6 +184,13 @@ export interface FlowRowScope {
 }
 
 export interface LinearOptions {
+  scroll?: {
+    state: State<number>;
+    horizontal: boolean;
+    outer: string;
+    inner: string;
+    move: (arg0: string, arg1: number | null, arg2: number | null) => boolean;
+  };
   description?: string;
   liveRegion?: string;
   modifier?: string;

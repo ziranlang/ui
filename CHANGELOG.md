@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Compose rows and columns retain independent scroll positions and keep content padding inside the scrolling area.
+
 - Compose draws measured charts, styled text, navigation, filter chips, switches and sliders. Box overlays stay within their parent.
 - Compose supports vector icons, icon buttons, horizontal dividers, colored chart bars and accessible labels.
 - Compose effects start after successful rendering and cancel on key changes or removal.

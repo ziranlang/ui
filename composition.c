@@ -810,6 +810,93 @@ static double layout_gap(zx_value value) {
   return gap;
 }
 
+/* The scroll viewport owns the modifiers before the scroll operation. The
+ * remaining modifiers belong to the content, so its padding moves with it. */
+static zx_value viewport_init(zx_value scope, zx_value args) {
+  (void)args;
+  while (zxv_truth(u_get(scope, "parent"))) {
+    scope = u_get(scope, "parent");
+  }
+  double next = u_num(scope, "viewportSerial") + 1;
+  u_number(scope, "viewportSerial", next);
+  return zxv_record("id", u_pixels("ziran-viewport-", next, ""), "active",
+                    zxv_boolean(1));
+}
+
+static zx_value viewport_dispose(zx_value context, zx_value args) {
+  (void)context;
+  u_set(u_at(args, 0), "active", zxv_boolean(0));
+  return zxv_undefined();
+}
+
+static zx_value viewport_moved(zx_value view, zx_value args) {
+  if (!zxv_truth(u_get(view, "active"))) {
+    return zxv_boolean(0);
+  }
+  zx_value target = u_get(u_at(args, 0), "currentTarget");
+  zx_value offset = zxv_truth(u_get(view, "horizontal")) ? u_get(target, "scrollLeft")
+                                                         : u_get(target, "scrollTop");
+  write_state(u_get(view, "state"), offset);
+  /* Only readers of the offset need another frame. */
+  return zxv_boolean(0);
+}
+
+static zx_value viewport_layout(zx_value view, zx_value args) {
+  if (!zxv_truth(u_get(view, "active"))) {
+    return zxv_boolean(0);
+  }
+  if (zxv_truth(u_get(view, "placed"))) {
+    return viewport_moved(view, args);
+  }
+  int horizontal = zxv_truth(u_get(view, "horizontal"));
+  zx_value target = u_get(u_at(args, 0), "currentTarget"), state = u_get(view, "state");
+  double limit = horizontal
+                     ? u_num(target, "scrollWidth") - u_num(target, "clientWidth")
+                     : u_num(target, "scrollHeight") - u_num(target, "clientHeight");
+  double position = fmax(0, fmin(limit, zxv_as_number(read_state(zxv_null(), state))));
+  zx_value offset = zxv_number(position);
+  if (position !=
+          (horizontal ? u_num(target, "scrollLeft") : u_num(target, "scrollTop")) &&
+      !zxv_truth(zxv_call3(u_get(view, "move"), u_get(view, "id"),
+                           horizontal ? offset : zxv_null(),
+                           horizontal ? zxv_null() : offset))) {
+    zxv_throw(zxv_string("Could not restore scroll position"));
+  }
+  u_set(view, "placed", zxv_boolean(1));
+  write_state(state, offset);
+  return zxv_boolean(0);
+}
+
+static zx_value scroll_viewport(zx_value scope, zx_value site, zx_value options,
+                                zx_value child) {
+  zx_value scroll = u_get(options, "scroll");
+  if (u_is_undefined(scroll)) {
+    return child;
+  }
+  zx_value state = u_get(scroll, "state"), horizontal = u_get(scroll, "horizontal"),
+           move = u_get(scroll, "move");
+  if (!u_is_object(state) || !zxv_is_number(u_get(state, "value")) ||
+      !u_is_function(move)) {
+    zxv_throw(zxv_string("Invalid scroll state"));
+  }
+  zx_value view =
+      remember(scope, u_suffix(site, ":viewport"), zxv_list(state, horizontal),
+               zxv_bind(viewport_init, scope), zxv_bind(viewport_dispose, zxv_null()));
+  u_set(view, "state", state);
+  u_set(view, "horizontal", horizontal);
+  u_set(view, "move", move);
+  zx_value node = u_node("div", "", child);
+  u_attr(node, "id", u_get(view, "id"));
+  u_attr(node, "style",
+         u_suffix(u_get(scroll, "outer"),
+                  zxv_truth(horizontal)
+                      ? ";min-width:0;overflow-x:auto;overflow-y:hidden"
+                      : ";min-height:0;overflow-y:auto;overflow-x:hidden"));
+  u_attr(node, "onScroll", zxv_bind(viewport_moved, view));
+  u_attr(node, "onScrollLayout", zxv_bind(viewport_layout, view));
+  return node;
+}
+
 static zx_value emit_linear(zx_value scope, zx_value site, zx_value axis,
                             zx_value options) {
   check_active(scope);
@@ -833,6 +920,13 @@ static zx_value emit_linear(zx_value scope, zx_value site, zx_value axis,
     style = zxv_concat(u_suffix(style, ";justify-content:"),
                        axis_alignment(arrangement, 1));
   }
+  zx_value scroll = u_get(options, "scroll");
+  if (!u_is_undefined(scroll)) {
+    style = zxv_concat(u_suffix(style, zxv_truth(u_get(scroll, "horizontal"))
+                                           ? ";width:max-content;min-width:100%;"
+                                           : ";min-height:100%;"),
+                       u_get(scroll, "inner"));
+  }
   style = layout_modifier(style, options);
   zx_value receiver =
       column ? u_get(scope, "columnReceiver") : u_get(scope, "rowReceiver");
@@ -847,6 +941,7 @@ static zx_value emit_linear(zx_value scope, zx_value site, zx_value axis,
   zx_value children = layout_slot(scope, site, axis, content, receiver);
   zx_value node = u_node("div", "", children);
   u_attr(node, "style", style);
+  node = scroll_viewport(scope, site, options, node);
   control_semantics(node, options);
   emit_node(scope, node);
   return zxv_undefined();
@@ -1947,7 +2042,10 @@ static void zx_module_init(void) {
       "export declare function "
       "emitBox(scope:Scope,site:string,options:BoxOptions):void;\n"
       "export interface LinearOptions "
-      "{description?:string;liveRegion?:string;modifier?:string;verticalArrangement?:"
+      "{scroll?:{state:State<number>;horizontal:boolean;outer:string;inner:string;move:"
+      "(id:string,x:"
+      "number|null,y:number|null)=>boolean};description?:string;liveRegion?:string;"
+      "modifier?:string;verticalArrangement?:"
       "number|string;"
       "horizontalArrangement?:number|string;horizontalAlignment?:string;"
       "verticalAlignment?:string;"
