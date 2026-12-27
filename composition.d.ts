@@ -58,6 +58,18 @@ export interface AlertDialogOptions {
   text?: (arg0: Scope) => any;
 }
 
+export interface FlowRowOptions {
+  modifier?: string;
+  horizontalArrangement?: number | string;
+  verticalArrangement?: number | string;
+  itemVerticalAlignment?: string;
+  content: (arg0: Scope, arg1: FlowRowScope) => any;
+}
+
+export interface FlowRowScope {
+  readonly __flowRowScope: symbol;
+}
+
 export interface LinearOptions {
   modifier?: string;
   verticalArrangement?: number | string;
@@ -98,19 +110,18 @@ export declare const remember: <T>(
   arg3: () => T,
   arg4?: (arg0: T) => void
 ) => T;
-export declare const composeKeyed: <T>(
-  arg0: Scope,
-  arg1: string | number,
-  arg2: unknown[],
-  arg3: (arg0: Scope) => T
-) => T;
-
 export declare const composeGroup: <T>(
   arg0: Scope,
   arg1: string | number,
   arg2: unknown,
   arg3: unknown[],
   arg4: (arg0: Scope) => T
+) => T;
+export declare const composeKeyed: <T>(
+  arg0: Scope,
+  arg1: string | number,
+  arg2: unknown[],
+  arg3: (arg0: Scope) => T
 ) => T;
 
 export declare function disposeComposition(arg0: Composition): void;
@@ -148,6 +159,12 @@ export declare function emitAlertDialog(
   arg0: Scope,
   arg1: string,
   arg2: AlertDialogOptions
+): void;
+
+export declare function emitFlowRow(
+  arg0: Scope,
+  arg1: string,
+  arg2: FlowRowOptions
 ): void;
 
 export declare function emitLinear(

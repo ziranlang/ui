@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- FlowRow wraps items to fit the available width and spaces each line independently.
+
 - Alert dialogs retain their content and actions while open and handle Back, Escape and outside presses.
 
 - Rows and columns space nested content independently. Boxes overlay children in order with two-axis alignment.

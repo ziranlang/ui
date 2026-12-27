@@ -86,6 +86,19 @@ space-around or space-evenly. Alignment accepts start, center or end. The
 optional modifier is a resolved ZX style string. Test with
 `../../ziran run tests/linear.ts` from this directory.
 
+## Wrapping rows
+
+`emitFlowRow(scope, site, options)` calls `content(childScope, flowRowScope)`
+with its own receiver. The native flex renderer wraps direct children at the
+available width. `horizontalArrangement` spaces items within each line and
+`verticalArrangement` spaces the lines. Both accept the arrangements above.
+`itemVerticalAlignment` aligns each item within its line (start, center or end).
+All three default to start. Use `modifier` for resolved styles such as `width:100%`.
+
+Run `../../ziran run tests/flow.ts` and build `tests/flow-layout.tsx` to
+`build/flow-layout.zx`. Run `python3 tests/flow-layout.py build/flow-layout.zx`
+to check native placement on a private X display.
+
 ## Box overlays
 
 `emitBox(scope, site, options)` emits one native grid. Each direct child

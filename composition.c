@@ -716,6 +716,14 @@ static zx_value axis_alignment(zx_value value, int main_axis) {
   return zxv_undefined();
 }
 
+static double layout_gap(zx_value value) {
+  double gap = zxv_as_number(value);
+  if (!isfinite(gap) || gap < 0) {
+    zxv_throw(zxv_string("Invalid linear layout spacing"));
+  }
+  return gap;
+}
+
 static zx_value emit_linear(zx_value scope, zx_value site, zx_value axis,
                             zx_value options) {
   check_active(scope);
@@ -734,11 +742,7 @@ static zx_value emit_linear(zx_value scope, zx_value site, zx_value axis,
   zx_value style = zxv_concat(zxv_string("display:flex;flex-direction:"), axis);
   style = zxv_concat(u_suffix(style, ";align-items:"), axis_alignment(alignment, 0));
   if (zxv_is_number(arrangement)) {
-    double gap = zxv_as_number(arrangement);
-    if (!isfinite(gap) || gap < 0) {
-      zxv_throw(zxv_string("Invalid linear layout spacing"));
-    }
-    style = u_number_suffix(u_suffix(style, ";gap:"), gap, "px");
+    style = u_number_suffix(u_suffix(style, ";gap:"), layout_gap(arrangement), "px");
   } else {
     style = zxv_concat(u_suffix(style, ";justify-content:"),
                        axis_alignment(arrangement, 1));
@@ -755,6 +759,47 @@ static zx_value emit_linear(zx_value scope, zx_value site, zx_value axis,
     }
   }
   zx_value children = layout_slot(scope, site, axis, content, receiver);
+  zx_value node = u_node("div", "", children);
+  u_attr(node, "style", style);
+  emit_node(scope, node);
+  return zxv_undefined();
+}
+
+/* Keep the children in one flex container so the renderer can reflow them
+ * at the measured width without changing their composition slots. */
+static zx_value emit_flow_row(zx_value scope, zx_value site, zx_value options) {
+  check_active(scope);
+  zx_value content = u_get(options, "content");
+  if (!u_is_function(content)) {
+    zxv_throw(zxv_string("FlowRow requires content"));
+  }
+  zx_value horizontal = u_get(options, "horizontalArrangement");
+  zx_value vertical = u_get(options, "verticalArrangement");
+  zx_value alignment = u_get(options, "itemVerticalAlignment");
+  zx_value style =
+      zxv_string("display:flex;flex-direction:row;flex-wrap:wrap;align-items:");
+  style = zxv_concat(style, axis_alignment(alignment, 0));
+  if (zxv_is_number(horizontal)) {
+    style =
+        u_number_suffix(u_suffix(style, ";column-gap:"), layout_gap(horizontal), "px");
+  } else {
+    style =
+        zxv_concat(u_suffix(style, ";justify-content:"), axis_alignment(horizontal, 1));
+  }
+  if (zxv_is_number(vertical)) {
+    style = u_number_suffix(u_suffix(style, ";align-content:flex-start;row-gap:"),
+                            layout_gap(vertical), "px");
+  } else {
+    style = zxv_concat(u_suffix(style, ";align-content:"), axis_alignment(vertical, 1));
+  }
+  style = layout_modifier(style, options);
+  zx_value receiver = u_get(scope, "flowRowReceiver");
+  if (u_is_undefined(receiver)) {
+    receiver = zxv_record("axis", zxv_string("row"));
+    u_set(scope, "flowRowReceiver", receiver);
+  }
+  zx_value children =
+      layout_slot(scope, site, zxv_string("flowRow"), content, receiver);
   zx_value node = u_node("div", "", children);
   u_attr(node, "style", style);
   emit_node(scope, node);
@@ -885,6 +930,13 @@ static void zx_module_init(void) {
       "content:(scope:Scope,receiver:{axis:string})=>any;}\n"
       "export declare function "
       "emitLinear(scope:Scope,site:string,axis:string,options:LinearOptions):void;\n"
+      "export interface FlowRowScope {readonly __flowRowScope: unique symbol}\n"
+      "export interface FlowRowOptions {modifier?:string;"
+      "horizontalArrangement?:number|string;verticalArrangement?:number|string;"
+      "itemVerticalAlignment?:string;content:(scope:Scope,receiver:FlowRowScope)=>any;}"
+      "\n"
+      "export declare function emitFlowRow(scope:Scope,site:string,"
+      "options:FlowRowOptions):void;\n"
       "export interface AlertDialogOptions {onDismissRequest:()=>void;"
       "confirmButton:(scope:Scope)=>any;dismissButton?:(scope:Scope)=>any;"
       "icon?:(scope:Scope)=>any;title?:(scope:Scope)=>any;text?:(scope:Scope)=>any;}\n"
@@ -933,6 +985,7 @@ static void zx_module_init(void) {
   zxv_export("createComposition", zxv_callback(create_composition));
   zxv_export("emitBox", zxv_callback(emit_box));
   zxv_export("emitLinear", zxv_callback(emit_linear));
+  zxv_export("emitFlowRow", zxv_callback(emit_flow_row));
   zxv_export("emitAlertDialog", zxv_callback(emit_alert_dialog));
   zxv_export("emitScaffold", zxv_callback(emit_scaffold));
   zxv_export("emitLazyColumn", zxv_callback(emit_lazy_column));
