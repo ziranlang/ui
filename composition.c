@@ -229,6 +229,54 @@ static zx_value dispose_composition(zx_value root) {
   return zxv_undefined();
 }
 
+/* Viewport measurement happens after the parent returns. Retain a separate
+ * scope for the mounted window and attach it to the parent's invalidation
+ * chain. Re-evaluate geometry each pass, but only draw changed rows. */
+static zx_value new_window(zx_value parent, zx_value args) {
+  (void)args;
+  return scope_new(parent);
+}
+
+static zx_value draw_item(zx_value capture, zx_value args) {
+  return zxv_call2(u_at(capture, 0), u_at(args, 0), u_at(capture, 1));
+}
+
+static zx_value mounted_item(zx_value context, zx_value args) {
+  zx_value index = u_at(args, 0), key = u_at(args, 1);
+  zx_value props = u_get(context, "props"), render = u_get(props, "render");
+  zx_value inputs = zxv_list(render, index, u_get(props, "version"));
+  return compose_group(u_get(context, "scope"), zxv_string("row"), key, inputs,
+                       zxv_bind(draw_item, inputs));
+}
+
+static zx_value measure_window(zx_value context, zx_value args) {
+  (void)args;
+  zx_value scope = u_get(context, "scope");
+  if (zxv_truth(u_get(scope, "disposed")) ||
+      !zxv_equal(u_get(scope, "window"), context)) {
+    return zxv_array();
+  }
+  u_set(scope, "dirty", zxv_boolean(1));
+  return draw(scope, u_get(context, "measure"));
+}
+
+static zx_value compose_list(zx_value parent, zx_value site, zx_value props) {
+  zx_value scope = remember(parent, site, zxv_array(), zxv_bind(new_window, parent),
+                            zxv_callback(dispose_composition));
+  zx_value context = zxv_record("scope", scope, "props", props);
+  zx_value options =
+      zxv_record("id", u_get(props, "id"), "count", u_get(props, "count"), "rowHeight",
+                 u_get(props, "rowHeight"), "rowKey", u_get(props, "rowKey"), "retain",
+                 u_get(props, "retain"), "mountedRows", u_get(props, "mountedRows"),
+                 "renderKeyed", zxv_bind(mounted_item, context));
+  zx_value node = zxv_call1(zxv_import("./content.c", "ui_virtual_list"), options);
+  zx_value children = u_get(node, "children");
+  u_set(context, "measure", u_at(children, 0));
+  u_set(scope, "window", context);
+  zxv_set(children, zxv_number(0), zxv_bind(measure_window, context));
+  return node;
+}
+
 static void zx_module_init(void) {
   zxv_type_source(
       "export interface Composition { readonly __composition: unique symbol }\n"
@@ -237,6 +285,12 @@ static void zx_module_init(void) {
       "export declare function "
       "createComposition(render:(scope:Scope)=>any,requestFrame:()=>void):Composition;"
       "\n"
+      "export interface ListWindow "
+      "{id:string;count:()=>number;rowHeight:number|(()=>number[]);"
+      "rowKey?:(index:number)=>string;retain?:()=>number[];mountedRows?:()=>number[];"
+      "version?:unknown;render:(scope:Scope,index:number)=>any;}\n"
+      "export declare function "
+      "composeList(scope:Scope,site:string|number,props:ListWindow):Element;\n"
       "export declare function composeView(root:Composition):()=>any;\n"
       "export declare function disposeComposition(root:Composition):void;\n"
       "export declare function "
@@ -249,6 +303,7 @@ static void zx_module_init(void) {
       "export declare function readState<T>(scope:Scope|null,state:State<T>):T;\n"
       "export declare function writeState<T>(state:State<T>,value:T):boolean;\n");
   zxv_export("createComposition", zxv_callback(create_composition));
+  zxv_export("composeList", zxv_callback(compose_list));
   zxv_export("composeView", zxv_callback(compose_view));
   zxv_export("disposeComposition", zxv_callback(dispose_composition));
   zxv_export("composeGroup", zxv_callback(compose_group));

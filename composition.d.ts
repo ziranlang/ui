@@ -9,6 +9,17 @@ export interface Composition {
   readonly __composition: symbol;
 }
 
+export interface ListWindow {
+  id: string;
+  count: () => number;
+  rowHeight: number | (() => number[]);
+  rowKey?: (arg0: number) => string;
+  retain?: () => number[];
+  mountedRows?: () => number[];
+  version?: unknown;
+  render: (arg0: Scope, arg1: number) => any;
+}
+
 export declare const writeState: <T>(arg0: State<T>, arg1: T) => boolean;
 export declare const readState: <T>(arg0: Scope | null, arg1: State<T>) => T;
 export declare const mutableState: <T>(arg0: T) => State<T>;
@@ -30,6 +41,12 @@ export declare const composeGroup: <T>(
 export declare function disposeComposition(arg0: Composition): void;
 
 export declare function composeView(arg0: Composition): () => any;
+
+export declare function composeList(
+  arg0: Scope,
+  arg1: string | number,
+  arg2: ListWindow
+): import("ziran").Element;
 
 export declare function createComposition(
   arg0: (arg0: Scope) => any,

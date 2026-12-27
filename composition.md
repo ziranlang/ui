@@ -18,7 +18,16 @@ or removal. Event handlers can use `readState(null, state)` without subscribing.
 `writeState(state, value)` invalidates readers and their ancestors and requests
 one frame per affected root. Render callbacks run synchronously.
 
-Run `../../ziran run tests/composition.tsx` here. The test evaluates the actual
+`composeList(scope, site, props)` uses the virtual list in `content.c` to
+measure rows after rendering. Pass `count`, `rowHeight`, `id`, a stable
+`rowKey(index)` and `render(rowScope, index)`. A row keeps its own remembered
+values across moves while mounted. Removing a row disposes its slots. Use
+`version` to invalidate a stable renderer when its external inputs change.
+Fixed-height callers can supply `mountedRows`. The list subscribes to row
+reads and schedules the parent root when the row changes.
+
+Run `../../ziran run tests/composition-list.ts` for list movement, viewport
+removal and stale callbacks. Run `../../ziran run tests/composition.tsx` here. The test evaluates the actual
 ZX bindings on TSX elements and checks cleanup and independent root lifetimes.
 
 The implementation reuses the BSD-3-Clause UI value helpers in `components.h`

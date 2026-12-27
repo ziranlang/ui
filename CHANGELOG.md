@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Retained UI lists skip already matched rows when updating in order.
+- Virtual lists keep state when rows move and release it when rows leave the mounted window.
 
 - Labels can share a minimum column width and skip an extra layout when they fit.
 

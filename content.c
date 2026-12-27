@@ -131,7 +131,7 @@ static zx_value spacer(double height) {
 }
 
 typedef struct {
-  zx_value item, snapshot, previous, current;
+  zx_value item, snapshot, previous, current, keyed;
 } RowMemo;
 
 /* Entries belong only to the current window. A changed leading gap needs a
@@ -143,11 +143,14 @@ static void render_row(zx_value props, zx_value rows, size_t index, double offse
   zx_value arg = zxv_number((double)index), render = u_get(props, "render");
   zx_value key_fn = u_get(props, "rowKey"), content = zxv_undefined();
   int caching = u_is_function(memo->item);
-  if (!caching) {
+  if (!caching && !u_is_function(memo->keyed)) {
     content = zxv_call1(render, arg);
   }
   zx_value key =
       zxv_truth(key_fn) ? zxv_call1(key_fn, arg) : u_pixels("row-", index, "");
+  if (u_is_function(memo->keyed)) {
+    content = zxv_call2(memo->keyed, arg, key);
+  }
   zx_value item = zxv_undefined(), body = zxv_undefined();
   int snapshot = caching && u_is_function(memo->snapshot);
   if (caching && zxv_is_string(key)) {
@@ -239,6 +242,7 @@ static zx_value list_window(zx_value capture, zx_value arguments) {
   zx_value cache = u_get(props, "rowMemo");
   RowMemo memo;
   memo.item = zxv_undefined();
+  memo.keyed = u_get(props, "renderKeyed");
   if (u_is_object(cache)) {
     memo.item = u_get(cache, "item");
     memo.snapshot = u_get(cache, "snapshot");
