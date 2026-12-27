@@ -5,6 +5,11 @@ render function and a frame request callback to `createComposition`. Schedule
 an evaluation on the next frame in that callback. Mount the binding once and
 call `disposeComposition(root)` when the host removes it.
 
+The `image` variant of `emitMaterial` accepts a bundled bitmap as `painter`.
+Use `fit` (default), `crop` or `fill-bounds` with a Box alignment. The default
+is center. Start and end currently assume left-to-right layout. A null
+`contentDescription` marks a decorative image.
+
 `composeGroup(scope, site, key, inputs, render)` gives its renderer a child
 scope. Use stable call-site IDs, sibling keys for movable children, and a fresh
 array of captured inputs. Unchanged groups reuse their previous elements.

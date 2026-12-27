@@ -866,22 +866,26 @@ static void box_items(zx_value items, zx_value child) {
   u_push(items, item);
 }
 
-static zx_value emit_box(zx_value scope, zx_value site, zx_value options) {
-  check_active(scope);
+static size_t alignment_index(zx_value alignment, size_t initial) {
+  if (u_is_undefined(alignment)) {
+    return initial;
+  }
   const char *names[] = {"top-start",    "top-center",    "top-end",
                          "center-start", "center",        "center-end",
                          "bottom-start", "bottom-center", "bottom-end"};
-  const char *positions[] = {"start", "center", "end"};
-  zx_value alignment = u_get(options, "contentAlignment");
-  size_t index = 0;
-  if (!u_is_undefined(alignment)) {
-    while (index < u_count(names) && !u_is(alignment, names[index])) {
-      index++;
-    }
-    if (index == u_count(names)) {
-      zxv_throw(zxv_string("Invalid Box content alignment"));
+  for (size_t i = 0; i < u_count(names); i++) {
+    if (u_is(alignment, names[i])) {
+      return i;
     }
   }
+  zxv_throw(zxv_string("Invalid content alignment"));
+  return initial;
+}
+
+static zx_value emit_box(zx_value scope, zx_value site, zx_value options) {
+  check_active(scope);
+  const char *positions[] = {"start", "center", "end"};
+  size_t index = alignment_index(u_get(options, "contentAlignment"), 0);
   zx_value style = zxv_string("position:relative;display:grid;grid-template-columns:"
                               "1fr;grid-template-rows:1fr;align-items:");
   style = u_suffix(style, positions[index / 3]);
@@ -1742,6 +1746,38 @@ static zx_value emit_canvas(zx_value scope, zx_value site, zx_value options) {
 
 /* Each path retains its own nonzero fill. Merging paths would erase overlapping
  * contours of separate shapes. All supported Material vectors use a 24-unit box. */
+static zx_value emit_image(zx_value scope, zx_value options) {
+  zx_value painter = u_get(options, "painter"), scale = u_get(options, "contentScale"),
+           description = u_get(options, "contentDescription");
+  if (!u_is_object(painter) || !zxv_is_number(u_get(painter, "__ziranResource")) ||
+      (!u_is_null(description) && !zxv_is_string(description))) {
+    zxv_throw(zxv_string("Image requires a resource and a nullable description"));
+  }
+  const char *fit = u_is_undefined(scale) || u_is(scale, "fit") ? "contain"
+                    : u_is(scale, "crop")                       ? "cover"
+                    : u_is(scale, "fill-bounds")                ? "fill"
+                                                                : NULL;
+  if (!fit) {
+    zxv_throw(zxv_string("Unsupported image content scale"));
+  }
+  const char *horizontal[] = {"left", "center", "right"};
+  const char *vertical[] = {" top", " center", " bottom"};
+  size_t index = alignment_index(u_get(options, "alignment"), 4);
+  zx_value style = u_suffix(zxv_string("display:block;object-fit:"), fit);
+  style = u_suffix(u_suffix(style, ";object-position:"), horizontal[index % 3]);
+  style = u_suffix(style, vertical[index / 3]);
+  zx_value node = u_node("img", "", zxv_undefined());
+  u_attr(node, "src", painter);
+  u_attr(node, "style", layout_modifier(style, options));
+  u_attr(node, "alt", u_is_null(description) ? zxv_string("") : description);
+  if (u_is_null(description) && !zxv_is_string(u_get(options, "description"))) {
+    u_attr(node, "aria-hidden", zxv_string("true"));
+  }
+  control_semantics(node, options);
+  emit_node(scope, node);
+  return zxv_undefined();
+}
+
 static zx_value emit_icon(zx_value scope, zx_value options) {
   zx_value paths = u_get(options, "imageVector"),
            description = u_get(options, "contentDescription"),
@@ -1823,6 +1859,9 @@ static zx_value emit_linear_progress(zx_value scope, zx_value options) {
 static zx_value emit_material(zx_value scope, zx_value site, zx_value variant,
                               zx_value options) {
   check_active(scope);
+  if (u_is(variant, "image")) {
+    return emit_image(scope, options);
+  }
   if (u_is(variant, "icon")) {
     return emit_icon(scope, options);
   }
@@ -2368,7 +2407,8 @@ static void zx_module_init(void) {
       "indicatorColor?:number;unselectedIconColor?:number;unselectedTextColor?:number;"
       "disabledIconColor?:number;disabledTextColor?:number;}\n"
       "export interface MaterialOptions "
-      "{imageVector?:string[];contentDescription?:string|null;tint?:number;"
+      "{painter?:{readonly __ziranResource:number};alignment?:string;contentScale?:string;"
+      "imageVector?:string[];contentDescription?:string|null;tint?:number;"
       "modifier?:string;thickness?:number;onDraw?:(draw:any)=>void;colorScheme?:any;"
       "pointerKeys?:any[];tap?:(size:any,point:any)=>void;horizontalDrag?:(size:any,"
       "change:any)=>void;"

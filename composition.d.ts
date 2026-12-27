@@ -79,6 +79,9 @@ export interface ButtonColors {
 }
 
 export interface MaterialOptions {
+  painter?: { readonly __ziranResource: number };
+  alignment?: string;
+  contentScale?: string;
   imageVector?: string[];
   contentDescription?: string | null;
   tint?: number;
