@@ -59,3 +59,14 @@ use the supplied `contentWindowInsets` or zero for an uninset surface. The
 snackbar uses the same bottom edge. The host must provide system insets and
 apply content padding in the layout modifier. Run `../../ziran run tests/scaffold.ts`
 for slot order, nested list emission, state changes and disposal.
+
+`rememberSaveableState(scope, site, keys, init)` retains a mutable state cell.
+Call `saveComposition(root)` between frames and pass the resulting array to
+`restoreComposition(newRoot, saved)` before the new root's first render.
+The host can round-trip the snapshot through JSON. Each cell restores its
+latest string, finite number, boolean or null into a fresh observable. Other
+values require a serializer and are rejected. Inputs reset the cell when they
+change within a live composition. They are not persisted across recreation.
+Groups match by site, scalar key and occurrence. Lists include mounted rows,
+including a pending restore before measurement. The host owns persistence and
+must dispose the old root. Run `../../ziran run tests/saveable.ts` here.

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Compositions can restore saved fields and keyed list rows after screen recreation.
+
 - Scaffolds keep bar state, pass measured padding to content and place snackbars above the bottom bar.
 
 - Compositions retain nested list layouts. Virtual lists mix single rows, collections and indexed ranges, keep state when rows move and release it when rows leave the mounted window.

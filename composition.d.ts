@@ -52,6 +52,17 @@ export interface ScaffoldPadding {
 export declare const writeState: <T>(arg0: State<T>, arg1: T) => boolean;
 export declare const readState: <T>(arg0: Scope | null, arg1: State<T>) => T;
 export declare const mutableState: <T>(arg0: T) => State<T>;
+export declare const rememberSaveableState: <T>(
+  arg0: Scope,
+  arg1: string | number,
+  arg2: unknown[],
+  arg3: () => State<T>
+) => State<T>;
+
+export declare function restoreComposition(arg0: Composition, arg1: unknown[]): void;
+
+export declare function saveComposition(arg0: Composition): unknown[];
+
 export declare const remember: <T>(
   arg0: Scope,
   arg1: string | number,
