@@ -1192,8 +1192,17 @@ static void control_semantics(zx_value node, zx_value options) {
   }
   zx_value action = u_get(options, "activate"),
            selected = u_get(options, "semanticSelected");
-  if (u_is_function(action)) {
+  zx_value checked = u_get(options, "semanticChecked");
+  if (!u_is_undefined(checked)) {
+    u_attr(node, "role", zxv_string("checkbox"));
+    u_attr(node, "aria-checked", zxv_string(zxv_truth(checked) ? "true" : "false"));
+    if (!u_is_function(action)) {
+      u_attr(node, "aria-disabled", zxv_string("true"));
+    }
+  } else if (u_is_function(action)) {
     u_attr(node, "role", zxv_string("button"));
+  }
+  if (u_is_function(action)) {
     u_attr(node, "tabIndex", zxv_number(0));
     u_attr(node, "onClick", action);
   }
@@ -2286,7 +2295,8 @@ static void zx_module_init(void) {
       "\n"
       "export interface BoxScope {readonly __boxScope: unique symbol}\n"
       "export interface BoxOptions "
-      "{activate?:()=>void;semanticSelected?:boolean;afterSemantics?:string;"
+      "{activate?:()=>void;semanticChecked?:boolean;semanticSelected?:boolean;"
+      "afterSemantics?:string;"
       "description?:string;"
       "stateDescription?:string;liveRegion?:string;modifier?:string;contentAlignment?:"
       "string;"
@@ -2294,7 +2304,8 @@ static void zx_module_init(void) {
       "export declare function "
       "emitBox(scope:Scope,site:string,options:BoxOptions):void;\n"
       "export interface LinearOptions "
-      "{activate?:()=>void;semanticSelected?:boolean;afterSemantics?:string;scroll?:{"
+      "{activate?:()=>void;semanticChecked?:boolean;semanticSelected?:boolean;"
+      "afterSemantics?:string;scroll?:{"
       "state:State<number>;horizontal:boolean;outer:string;inner:string;move:"
       "(id:string,x:"
       "number|null,y:number|null)=>boolean};description?:string;"
