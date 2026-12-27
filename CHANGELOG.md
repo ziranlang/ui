@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Scrolling lists follow scaffold bar heights and keep their own background and size.
 - Material checkboxes can handle changes directly or leave activation to a toggleable row.
 - Determinate progress bars display themed tracks and expose their current value and control state to assistive technology.
 - Compose charts accept taps and horizontal drags while allowing vertical scrolling.

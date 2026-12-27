@@ -744,6 +744,27 @@ static zx_value compose_lazy_list(zx_value parent, zx_value site, zx_value props
   return build_list(parent, site, props, sections);
 }
 
+/* Scaffold bar heights change during layout without recomposing the list.
+ * Content padding and row gaps remain inputs to the row geometry provider. */
+static zx_value lazy_viewport_style(zx_value options, zx_value args) {
+  (void)args;
+  zx_value edges = u_get(options, "scaffoldPadding");
+  zx_value style = u_get(options, "modifier");
+  if (u_is_undefined(style)) {
+    style = zxv_string("");
+  }
+  if (!zxv_is_string(style)) {
+    zxv_throw(zxv_string("Expected resolved list modifier"));
+  }
+  if (zxv_length(style)) {
+    style = u_suffix(style, ";");
+  }
+  style = u_number_suffix(u_suffix(style, "padding:"), u_num(edges, "top"), "px ");
+  style = u_number_suffix(style, u_num(edges, "right"), "px ");
+  style = u_number_suffix(style, u_num(edges, "bottom"), "px ");
+  return u_number_suffix(style, u_num(edges, "left"), "px");
+}
+
 static zx_value emit_lazy_column(zx_value scope, zx_value site, zx_value options,
                                  zx_value sections) {
   check_active(scope);
@@ -763,7 +784,13 @@ static zx_value emit_lazy_column(zx_value scope, zx_value site, zx_value options
   if (!u_is_function(height) && !(zxv_is_number(height) && zxv_as_number(height) > 0)) {
     zxv_throw(zxv_string("Missing LazyColumn row geometry"));
   }
-  emit_node(scope, compose_lazy_list(scope, site, props, sections));
+  zx_value node = compose_lazy_list(scope, site, props, sections);
+  if (u_is_object(u_get(options, "scaffoldPadding"))) {
+    u_attr(node, "style", zxv_bind(lazy_viewport_style, options));
+  } else if (zxv_is_string(u_get(options, "modifier"))) {
+    u_attr(node, "style", u_get(options, "modifier"));
+  }
+  emit_node(scope, node);
   return zxv_undefined();
 }
 

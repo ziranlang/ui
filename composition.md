@@ -65,7 +65,10 @@ mounted window. Numbers, strings and unkeyed global positions are distinct.
 
 A composition that uses `emitLazyColumn` supplies a layout callback as the
 third argument to `createComposition`. It receives the call site, layout
-options and sections and returns the list id and row geometry. Missing layout
+options and sections and returns the list id and row geometry. Include
+`contentPadding` and `verticalArrangement` in row geometry. The list applies
+`modifier` and the four live `scaffoldPadding` edges to its own viewport.
+Keep those edges out of row heights. Missing layout
 is an error. The root view exposes emitted nodes in source order, including
 nodes retained by a nested group that skipped rendering. A single emitted
 node is returned directly. Run `../../ziran run tests/lazy-layout.ts` and

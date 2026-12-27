@@ -36,11 +36,12 @@ export function main() {
     return String(id) + readState(s, label);
   };
   const body = (scope: any, padding: any) => {
-    emitLazyColumn(scope, "alarms", { padding }, [
+    emitLazyColumn(scope, "alarms", { scaffoldPadding: padding, modifier: "width:100%" }, [
       { items: 1, render: () => "Add alarm" }
     ]);
   };
   let edges: any;
+  let top = 28;
   const root = createComposition(
     (s: any) =>
       emitScaffold(
@@ -49,7 +50,7 @@ export function main() {
         {
           bottomBar: readState(s, visible) ? bottomBar : undefined,
           snackbarHost: () => "Saved",
-          contentWindowInsets: { top: 28, left: 4, right: 6, bottom: 19 }
+          contentWindowInsets: { top: () => top, left: 4, right: 6, bottom: 19 }
         },
         body
       ),
@@ -57,7 +58,7 @@ export function main() {
       frames++;
     },
     (site: string, options: any) => {
-      edges = options.padding;
+      edges = options.scaffoldPadding;
       return { id: site, rowHeight: 52, mountedRows: () => [0] };
     }
   );
@@ -72,7 +73,7 @@ export function main() {
     "layer order"
   );
   check(
-    edges.top === 28 &&
+    edges.top() === 28 &&
       edges.left === 4 &&
       edges.right === 6 &&
       typeof edges.bottom === "function",
@@ -93,8 +94,14 @@ export function main() {
     hidden.length === 2 &&
       disposed === 1 &&
       edges.bottom === 19 &&
+      hidden[0].props.style() === "width:100%;padding:28px 6px 19px 4px" &&
       hidden[1].props.style().includes("bottom:19px"),
     "bar removal and insets"
+  );
+  top = 33;
+  check(
+    hidden[0].props.style() === "width:100%;padding:33px 6px 19px 4px",
+    "live inset changed without recomposition"
   );
   writeState(label, "Alarms");
   check(frames === 2, "removed bar still observing");
