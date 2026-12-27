@@ -1,0 +1,248 @@
+#include "components.h"
+
+/* A scope owns one ordered stream of groups and remembered values. A second
+ * stream is built during a pass so moving a keyed child never moves its state
+ * to the child now occupying its old index. Repeated keys match in order. */
+static int same_inputs(zx_value a, zx_value b) {
+  if (u_length(a) != u_length(b)) {
+    return 0;
+  }
+  for (size_t i = 0; i < u_length(a); ++i) {
+    if (!zxv_equal(u_at(a, i), u_at(b, i))) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
+static zx_value scope_new(zx_value parent) {
+  return zxv_record("parent", parent, "slots", zxv_array(), "reads", zxv_array(),
+                    "dirty", zxv_boolean(1));
+}
+
+static void check_active(zx_value scope) {
+  if (!zxv_truth(u_get(scope, "active"))) {
+    zxv_throw(zxv_string("Inactive composition scope"));
+  }
+}
+
+static zx_value claim(zx_value scope, zx_value site, zx_value key, int group) {
+  check_active(scope);
+  zx_value slots = u_get(scope, "slots");
+  for (size_t i = 0; i < u_length(slots); ++i) {
+    zx_value slot = u_at(slots, i);
+    if (!zxv_truth(slot) || !zxv_equal(u_get(slot, "site"), site) ||
+        !zxv_equal(u_get(slot, "key"), key) ||
+        !zxv_equal(u_get(slot, "group"), zxv_boolean(group))) {
+      continue;
+    }
+    zxv_set(slots, zxv_number(i), zxv_null());
+    return slot;
+  }
+  return zxv_null();
+}
+
+static void unsubscribe(zx_value scope) {
+  zx_value reads = u_get(scope, "reads");
+  for (size_t i = 0; i < u_length(reads); ++i) {
+    zx_value state = u_at(reads, i), readers = u_get(state, "readers"),
+             keep = zxv_array();
+    for (size_t j = 0; j < u_length(readers); ++j) {
+      zx_value reader = u_at(readers, j);
+      if (!zxv_equal(reader, scope)) {
+        u_push(keep, reader);
+      }
+    }
+    u_set(state, "readers", keep);
+  }
+  u_set(scope, "reads", zxv_array());
+}
+
+static void dispose_slots(zx_value slots) {
+  for (size_t i = u_length(slots); i > 0; --i) {
+    zx_value slot = u_at(slots, i - 1);
+    if (!zxv_truth(slot)) {
+      continue;
+    }
+    if (zxv_truth(u_get(slot, "group"))) {
+      unsubscribe(slot);
+      dispose_slots(u_get(slot, "slots"));
+    } else if (u_is_function(u_get(slot, "dispose"))) {
+      zxv_call1(u_get(slot, "dispose"), u_get(slot, "value"));
+    }
+  }
+}
+
+static zx_value remember(zx_value scope, zx_value site, zx_value keys, zx_value init,
+                         zx_value dispose) {
+  zx_value slot = claim(scope, site, zxv_null(), 0);
+  if (zxv_truth(slot) && !same_inputs(keys, u_get(slot, "inputs"))) {
+    if (u_is_function(u_get(slot, "dispose"))) {
+      zxv_call1(u_get(slot, "dispose"), u_get(slot, "value"));
+    }
+    slot = zxv_null();
+  }
+  if (!zxv_truth(slot)) {
+    zx_value value = zxv_call0(init);
+    slot = zxv_record("site", site, "key", zxv_null(), "group", zxv_boolean(0),
+                      "inputs", keys, "value", value, "dispose", dispose);
+  }
+  u_push(u_get(scope, "next"), slot);
+  return u_get(slot, "value");
+}
+
+static zx_value invoke_render(zx_value scope, zx_value args) {
+  (void)args;
+  return zxv_call1(u_get(scope, "render"), scope);
+}
+
+static zx_value draw(zx_value scope, zx_value render) {
+  if (zxv_truth(u_get(scope, "active"))) {
+    zxv_throw(zxv_string("Recursive composition"));
+  }
+  if (!zxv_truth(u_get(scope, "dirty"))) {
+    return u_get(scope, "view");
+  }
+  unsubscribe(scope);
+  u_set(scope, "dirty", zxv_boolean(0));
+  u_set(scope, "active", zxv_boolean(1));
+  u_set(scope, "next", zxv_array());
+  u_set(scope, "render", render);
+  zx_value result = zxv_protect(zxv_bind(invoke_render, scope));
+  u_set(scope, "active", zxv_boolean(0));
+  u_set(scope, "render", zxv_null());
+  zx_value old = u_get(scope, "slots");
+  u_set(scope, "slots", u_get(scope, "next"));
+  u_set(scope, "next", zxv_null());
+  dispose_slots(old);
+  if (!zxv_truth(u_at(result, 0))) {
+    u_set(scope, "dirty", zxv_boolean(1));
+    zxv_throw(u_at(result, 1));
+  }
+  u_set(scope, "view", u_at(result, 1));
+  return u_at(result, 1);
+}
+
+static zx_value compose_group(zx_value parent, zx_value site, zx_value key,
+                              zx_value inputs, zx_value render) {
+  zx_value child = claim(parent, site, key, 1);
+  if (!zxv_truth(child)) {
+    child = scope_new(parent);
+    u_set(child, "site", site);
+    u_set(child, "key", key);
+    u_set(child, "group", zxv_boolean(1));
+  } else if (!same_inputs(inputs, u_get(child, "inputs"))) {
+    u_set(child, "dirty", zxv_boolean(1));
+  }
+  u_set(child, "inputs", inputs);
+  u_push(u_get(parent, "next"), child);
+  return draw(child, render);
+}
+
+static zx_value mutable_state(zx_value initial) {
+  return zxv_record("value", initial, "readers", zxv_array());
+}
+
+static zx_value read_state(zx_value scope, zx_value state) {
+  if (zxv_truth(scope)) {
+    check_active(scope);
+    zx_value reads = u_get(scope, "reads");
+    for (size_t i = 0; i < u_length(reads); ++i) {
+      if (zxv_equal(u_at(reads, i), state)) {
+        return u_get(state, "value");
+      }
+    }
+    u_push(reads, state);
+    u_push(u_get(state, "readers"), scope);
+  }
+  return u_get(state, "value");
+}
+
+static zx_value write_state(zx_value state, zx_value value) {
+  if (zxv_equal(u_get(state, "value"), value)) {
+    return zxv_boolean(0);
+  }
+  u_set(state, "value", value);
+  zx_value readers = u_get(state, "readers"), pending = zxv_array();
+  for (size_t i = 0; i < u_length(readers); ++i) {
+    zx_value scope = u_at(readers, i);
+    while (zxv_truth(scope) && !zxv_truth(u_get(scope, "dirty"))) {
+      u_set(scope, "dirty", zxv_boolean(1));
+      zx_value parent = u_get(scope, "parent");
+      if (!zxv_truth(parent)) {
+        u_push(pending, scope);
+      }
+      scope = parent;
+    }
+  }
+  for (size_t i = 0; i < u_length(pending); ++i) {
+    zx_value request = u_get(u_at(pending, i), "request");
+    if (u_is_function(request)) {
+      zxv_call0(request);
+    }
+  }
+  return zxv_boolean(1);
+}
+
+static zx_value create_composition(zx_value render, zx_value request) {
+  zx_value root = scope_new(zxv_null());
+  u_set(root, "content", render);
+  u_set(root, "request", request);
+  return root;
+}
+
+static zx_value refresh(zx_value root, zx_value args) {
+  (void)args;
+  if (zxv_truth(u_get(root, "disposed"))) {
+    return zxv_null();
+  }
+  return draw(root, u_get(root, "content"));
+}
+
+static zx_value compose_view(zx_value root) {
+  return zxv_bind(refresh, root);
+}
+
+static zx_value dispose_composition(zx_value root) {
+  if (zxv_truth(u_get(root, "active"))) {
+    zxv_throw(zxv_string("Composition is rendering"));
+  }
+  u_set(root, "disposed", zxv_boolean(1));
+  unsubscribe(root);
+  zx_value slots = u_get(root, "slots");
+  u_set(root, "slots", zxv_array());
+  u_set(root, "view", zxv_null());
+  u_set(root, "content", zxv_null());
+  u_set(root, "request", zxv_null());
+  dispose_slots(slots);
+  return zxv_undefined();
+}
+
+static void zx_module_init(void) {
+  zxv_type_source(
+      "export interface Composition { readonly __composition: unique symbol }\n"
+      "export interface Scope { readonly __scope: unique symbol }\n"
+      "export interface State<T> { readonly __state: T }\n"
+      "export declare function "
+      "createComposition(render:(scope:Scope)=>any,requestFrame:()=>void):Composition;"
+      "\n"
+      "export declare function composeView(root:Composition):()=>any;\n"
+      "export declare function disposeComposition(root:Composition):void;\n"
+      "export declare function "
+      "composeGroup<T>(scope:Scope,site:string|number,key:unknown,inputs:unknown[],"
+      "render:(child:Scope)=>T):T;\n"
+      "export declare function "
+      "remember<T>(scope:Scope,site:string|number,keys:unknown[],init:()=>T,dispose?:("
+      "value:T)=>void):T;\n"
+      "export declare function mutableState<T>(initial:T):State<T>;\n"
+      "export declare function readState<T>(scope:Scope|null,state:State<T>):T;\n"
+      "export declare function writeState<T>(state:State<T>,value:T):boolean;\n");
+  zxv_export("createComposition", zxv_callback(create_composition));
+  zxv_export("composeView", zxv_callback(compose_view));
+  zxv_export("disposeComposition", zxv_callback(dispose_composition));
+  zxv_export("composeGroup", zxv_callback(compose_group));
+  zxv_export("remember", zxv_callback(remember));
+  zxv_export("mutableState", zxv_callback(mutable_state));
+  zxv_export("readState", zxv_callback(read_state));
+  zxv_export("writeState", zxv_callback(write_state));
+}
