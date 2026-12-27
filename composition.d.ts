@@ -60,6 +60,8 @@ export interface AlertDialogOptions {
 
 export interface ButtonOptions {
   onClick: () => void;
+  description?: string;
+  liveRegion?: string;
   modifier?: string;
   enabled?: boolean;
   shape?: number;
@@ -136,6 +138,8 @@ export interface NavigationColors {
 export interface OutlinedFieldOptions {
   value: string;
   onValueChange: (arg0: string) => void;
+  description?: string;
+  liveRegion?: string;
   modifier?: string;
   enabled?: boolean;
   readOnly?: boolean;
@@ -162,6 +166,8 @@ export interface OutlinedFieldOptions {
 }
 
 export interface FlowRowOptions {
+  description?: string;
+  liveRegion?: string;
   modifier?: string;
   horizontalArrangement?: number | string;
   verticalArrangement?: number | string;
@@ -174,6 +180,8 @@ export interface FlowRowScope {
 }
 
 export interface LinearOptions {
+  description?: string;
+  liveRegion?: string;
   modifier?: string;
   verticalArrangement?: number | string;
   horizontalArrangement?: number | string;
@@ -183,6 +191,8 @@ export interface LinearOptions {
 }
 
 export interface BoxOptions {
+  description?: string;
+  liveRegion?: string;
   modifier?: string;
   contentAlignment?: string;
   content?: (arg0: Scope, arg1: BoxScope) => any;
