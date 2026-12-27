@@ -241,10 +241,61 @@ static zx_value draw_item(zx_value capture, zx_value args) {
   return zxv_call2(u_at(capture, 0), u_at(args, 0), u_at(capture, 1));
 }
 
+/* Each interval describes one item, a collection or a range of indices.
+ * Keep an exclusive end per interval so a long list needs no per-item setup. */
+static zx_value interval_at(zx_value context, size_t index) {
+  zx_value ends = u_get(context, "ends");
+  size_t first = 0, end = u_length(ends);
+  while (first < end) {
+    size_t mid = first + (end - first) / 2;
+    if (u_at_number(ends, mid) <= index) {
+      first = mid + 1;
+    } else {
+      end = mid;
+    }
+  }
+  zx_value section = u_at(u_get(context, "sections"), first);
+  size_t local = index - (first ? (size_t)u_at_number(ends, first - 1) : 0);
+  zx_value data = u_get(section, "items");
+  zx_value value = zxv_is_array(data) ? u_at(data, local) : zxv_number(local);
+  return zxv_list(section, value);
+}
+
+static zx_value section_key(zx_value context, zx_value args) {
+  size_t index = (size_t)u_at_number(args, 0);
+  zx_value row = interval_at(context, index);
+  zx_value fn = u_get(u_at(row, 0), "key");
+  if (!u_is_function(fn)) {
+    return u_pixels("position:", index, "");
+  }
+  zx_value key = zxv_call1(fn, u_at(row, 1));
+  if (!zxv_is_number(key) && !zxv_is_string(key)) {
+    zxv_throw(zxv_string("Lazy list key must be a number or string"));
+  }
+  zx_value tag = zxv_concat(zxv_string(zxv_is_string(key) ? "string:" : "number:"),
+                            zxv_to_string(key));
+  zx_value seen = u_get(context, "seen");
+  if (zxv_truth(zxv_get(seen, tag))) {
+    zxv_throw(zxv_concat(zxv_string("Duplicate lazy list key "), tag));
+  }
+  zxv_set(seen, tag, zxv_boolean(1));
+  return tag;
+}
+
 static zx_value mounted_item(zx_value context, zx_value args) {
   zx_value index = u_at(args, 0), key = u_at(args, 1);
   zx_value props = u_get(context, "props"), render = u_get(props, "render");
-  zx_value inputs = zxv_list(render, index, u_get(props, "version"));
+  zx_value type = zxv_undefined();
+  if (zxv_is_array(u_get(context, "sections"))) {
+    zx_value row = interval_at(context, (size_t)u_at_number(args, 0));
+    zx_value section = u_at(row, 0), classify = u_get(section, "contentType");
+    render = u_get(section, "render");
+    index = u_at(row, 1);
+    if (u_is_function(classify)) {
+      type = zxv_call1(classify, index);
+    }
+  }
+  zx_value inputs = zxv_list(render, index, u_get(props, "version"), type);
   return compose_group(u_get(context, "scope"), zxv_string("row"), key, inputs,
                        zxv_bind(draw_item, inputs));
 }
@@ -257,10 +308,14 @@ static zx_value measure_window(zx_value context, zx_value args) {
     return zxv_array();
   }
   u_set(scope, "dirty", zxv_boolean(1));
+  if (zxv_is_array(u_get(context, "sections"))) {
+    u_set(context, "seen", zxv_object());
+  }
   return draw(scope, u_get(context, "measure"));
 }
 
-static zx_value compose_list(zx_value parent, zx_value site, zx_value props) {
+static zx_value build_list(zx_value parent, zx_value site, zx_value props,
+                           zx_value sections) {
   zx_value scope = remember(parent, site, zxv_array(), zxv_bind(new_window, parent),
                             zxv_callback(dispose_composition));
   zx_value context = zxv_record("scope", scope, "props", props);
@@ -269,12 +324,43 @@ static zx_value compose_list(zx_value parent, zx_value site, zx_value props) {
                  u_get(props, "rowHeight"), "rowKey", u_get(props, "rowKey"), "retain",
                  u_get(props, "retain"), "mountedRows", u_get(props, "mountedRows"),
                  "renderKeyed", zxv_bind(mounted_item, context));
+  if (zxv_is_array(sections)) {
+    zx_value ends = zxv_array();
+    double count = 0;
+    for (size_t i = 0; i < u_length(sections); ++i) {
+      zx_value section = u_at(sections, i), data = u_get(section, "items");
+      double length = zxv_is_array(data) ? (double)u_length(data) : zxv_as_number(data);
+      if ((!zxv_is_array(data) && !zxv_is_number(data)) ||
+          !(length >= 0 && length <= 2147483647 - count) || floor(length) != length ||
+          !u_is_function(u_get(section, "render"))) {
+        zxv_throw(zxv_string("Invalid lazy list interval"));
+      }
+      count += length;
+      u_push(ends, zxv_number(count));
+    }
+    u_set(context, "ends", ends);
+    u_set(context, "sections", sections);
+    u_number(options, "count", count);
+    u_set(options, "rowKey", zxv_bind(section_key, context));
+  }
   zx_value node = zxv_call1(zxv_import("./content.c", "ui_virtual_list"), options);
   zx_value children = u_get(node, "children");
   u_set(context, "measure", u_at(children, 0));
   u_set(scope, "window", context);
   zxv_set(children, zxv_number(0), zxv_bind(measure_window, context));
   return node;
+}
+
+static zx_value compose_list(zx_value parent, zx_value site, zx_value props) {
+  return build_list(parent, site, props, zxv_undefined());
+}
+
+static zx_value compose_lazy_list(zx_value parent, zx_value site, zx_value props,
+                                  zx_value sections) {
+  if (!zxv_is_array(sections)) {
+    zxv_throw(zxv_string("Expected lazy list sections"));
+  }
+  return build_list(parent, site, props, sections);
 }
 
 static void zx_module_init(void) {
@@ -285,6 +371,12 @@ static void zx_module_init(void) {
       "export declare function "
       "createComposition(render:(scope:Scope)=>any,requestFrame:()=>void):Composition;"
       "\n"
+      "export interface LazySection {items:number|any[];key?:(item:any)=>string|number;"
+      "contentType?:(item:any)=>any;render:(scope:Scope,item:any)=>any;}\n"
+      "export interface LazyWindow {id:string;rowHeight:number|(()=>number[]);"
+      "retain?:()=>number[];mountedRows?:()=>number[];version?:unknown;}\n"
+      "export declare function composeLazyList(scope:Scope,site:string|number,"
+      "props:LazyWindow,sections:LazySection[]):Element;\n"
       "export interface ListWindow "
       "{id:string;count:()=>number;rowHeight:number|(()=>number[]);"
       "rowKey?:(index:number)=>string;retain?:()=>number[];mountedRows?:()=>number[];"
@@ -303,6 +395,7 @@ static void zx_module_init(void) {
       "export declare function readState<T>(scope:Scope|null,state:State<T>):T;\n"
       "export declare function writeState<T>(state:State<T>,value:T):boolean;\n");
   zxv_export("createComposition", zxv_callback(create_composition));
+  zxv_export("composeLazyList", zxv_callback(compose_lazy_list));
   zxv_export("composeList", zxv_callback(compose_list));
   zxv_export("composeView", zxv_callback(compose_view));
   zxv_export("disposeComposition", zxv_callback(dispose_composition));

@@ -20,6 +20,21 @@ export interface ListWindow {
   render: (arg0: Scope, arg1: number) => any;
 }
 
+export interface LazyWindow {
+  id: string;
+  rowHeight: number | (() => number[]);
+  retain?: () => number[];
+  mountedRows?: () => number[];
+  version?: unknown;
+}
+
+export interface LazySection {
+  items: number | any[];
+  key?: (arg0: any) => string | number;
+  contentType?: (arg0: any) => any;
+  render: (arg0: Scope, arg1: any) => any;
+}
+
 export declare const writeState: <T>(arg0: State<T>, arg1: T) => boolean;
 export declare const readState: <T>(arg0: Scope | null, arg1: State<T>) => T;
 export declare const mutableState: <T>(arg0: T) => State<T>;
@@ -46,6 +61,13 @@ export declare function composeList(
   arg0: Scope,
   arg1: string | number,
   arg2: ListWindow
+): import("ziran").Element;
+
+export declare function composeLazyList(
+  arg0: Scope,
+  arg1: string | number,
+  arg2: LazyWindow,
+  arg3: LazySection[]
 ): import("ziran").Element;
 
 export declare function createComposition(

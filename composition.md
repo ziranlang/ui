@@ -34,3 +34,11 @@ The implementation reuses the BSD-3-Clause UI value helpers in `components.h`
 and the binding mechanism used by `ziran/react` at `684fb27`. React's hook
 ordering and active frame are specific to React. Explicit parent scopes and
 keyed slots allow independent composition trees without a global renderer.
+
+`composeLazyList(scope, site, window, sections)` concatenates sections without
+expanding their rows. Supply the same geometry as `composeList`. Each section
+has `items` (a collection or an integer count), `render(scope, item)` and
+optional `key(item)` and `contentType(item)` callbacks. A count supplies a
+zero-based local index. Use a count of one for a header. Replace the section
+list on composition when collection sizes change. Keys are unique across the
+mounted window. Numbers, strings and unkeyed global positions are distinct.
