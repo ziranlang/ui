@@ -131,3 +131,20 @@ Each button, `icon`, `title` and `text` receives a separate scope keyed by site
 and slot name. Slots can return nodes or emit nested layouts. Removing a slot
 releases its remembered values. Removing the dialog releases all its slots.
 See `tests/alert-dialog.tsx` for a runnable example.
+
+## Material buttons
+
+`emitButton(scope, site, variant, options)` renders a native button. The
+`text`, `outlined`, `filled` and `tonal` variants accept a deferred `onClick`
+and composable row `content`. Setting `enabled` to false removes the click
+handler and disables keyboard activation. `colors` accepts unsigned sRGB
+ARGB values for the container and content in enabled and disabled states.
+`shape` is a uniform corner radius and `contentPadding` is a uniform inset
+in resolved layout units. Run `../../ziran run tests/buttons.ts` to check
+activation, state retention, sizing and color selection.
+
+`emitOutlinedField` uses the native input or multiline editor. Display masking
+is controlled by `visualTransformation`, independently of the keyboard hint.
+The caller owns the draft and receives edits through `onValueChange`. Label,
+leading and trailing controls, placeholder and supporting text each compose
+in their own group. Run `../../ziran run tests/outlined-field.ts`.

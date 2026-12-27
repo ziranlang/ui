@@ -806,6 +806,114 @@ static zx_value emit_flow_row(zx_value scope, zx_value site, zx_value options) {
   return zxv_undefined();
 }
 
+/* Compose colors arrive as 32-bit sRGB ARGB values. Keep all eight bits of
+ * alpha, including transparent backgrounds for text and outlined buttons. */
+static zx_value button_color(zx_value style, zx_value value) {
+  if (!zxv_is_number(value)) {
+    zxv_throw(zxv_string("Expected an ARGB button color"));
+  }
+  double raw = zxv_as_number(value);
+  if (!isfinite(raw) || raw < 0 || raw > 4294967295.0 || raw != floor(raw)) {
+    zxv_throw(zxv_string("Invalid ARGB button color"));
+  }
+  uint32_t color = (uint32_t)raw;
+  style = u_number_suffix(u_suffix(style, "rgba("), (color >> 16) & 255, ",");
+  style = u_number_suffix(style, (color >> 8) & 255, ",");
+  style = u_number_suffix(style, color & 255, ",");
+  return u_number_suffix(style, (color >> 24) / 255.0, ")");
+}
+
+static zx_value button_dimension(zx_value style, zx_value length) {
+  if (!zxv_is_number(length) || !isfinite(zxv_as_number(length)) ||
+      zxv_as_number(length) < 0) {
+    zxv_throw(zxv_string("Invalid button dimension"));
+  }
+  return u_number_suffix(style, zxv_as_number(length), "px");
+}
+
+static zx_value emit_button(zx_value scope, zx_value site, zx_value variant,
+                            zx_value options) {
+  check_active(scope);
+  int text = u_is(variant, "text"), outlined = u_is(variant, "outlined");
+  int filled = u_is(variant, "filled"), tonal = u_is(variant, "tonal");
+  if (!text && !outlined && !filled && !tonal) {
+    zxv_throw(zxv_string("Unknown Material button variant"));
+  }
+  zx_value action = u_get(options, "onClick"), content = u_get(options, "content");
+  if (!u_is_function(action) || !u_is_function(content)) {
+    zxv_throw(zxv_string("Button requires onClick and content"));
+  }
+  zx_value active = u_get(options, "enabled");
+  if (!u_is_undefined(active) && !zxv_equal(active, zxv_boolean(0)) &&
+      !zxv_equal(active, zxv_boolean(1))) {
+    zxv_throw(zxv_string("Expected boolean button state"));
+  }
+  int enabled = u_is_undefined(active) || zxv_truth(active);
+  zx_value colors = u_get(options, "colors"), background = zxv_undefined(),
+           foreground = zxv_undefined();
+  if (!u_is_undefined(colors)) {
+    if (!u_is_object(colors)) {
+      zxv_throw(zxv_string("Expected ButtonColors"));
+    }
+    background = enabled ? u_get(colors, "containerColor")
+                         : u_get(colors, "disabledContainerColor");
+    foreground =
+        enabled ? u_get(colors, "contentColor") : u_get(colors, "disabledContentColor");
+  }
+  zx_value style =
+      zxv_string("display:flex;align-items:center;justify-content:center;min-"
+                 "height:40px;min-width:58px;font-size:14px;font-weight:500");
+  style =
+      u_suffix(style, outlined ? ";border:1px solid var(--md-sys-color-outline,#79747e)"
+                               : ";border:none");
+  zx_value shape = u_get(options, "shape"), padding = u_get(options, "contentPadding");
+  style = u_suffix(style, ";border-radius:");
+  style =
+      u_is_undefined(shape) ? u_suffix(style, "999px") : button_dimension(style, shape);
+  style = u_suffix(style, ";padding:");
+  style = u_is_undefined(padding) ? u_suffix(style, text ? "10px 12px" : "10px 24px")
+                                  : button_dimension(style, padding);
+  style = u_suffix(style, ";background:");
+  if (!u_is_undefined(background)) {
+    style = button_color(style, background);
+  } else if (text || outlined) {
+    style = u_suffix(style, "transparent");
+  } else if (!enabled) {
+    style = u_suffix(style, "rgba(29,27,32,0.12)");
+  } else {
+    style = u_suffix(style, filled ? "var(--md-sys-color-primary,#6750a4)"
+                                   : "var(--md-sys-color-secondary-container,#e8def8)");
+  }
+  style = u_suffix(style, ";color:");
+  if (!u_is_undefined(foreground)) {
+    style = button_color(style, foreground);
+  } else if (!enabled) {
+    style = u_suffix(style, "rgba(29,27,32,0.38)");
+  } else if (tonal) {
+    style = u_suffix(style, "var(--md-sys-color-on-secondary-container,#1d192b)");
+  } else {
+    style = u_suffix(style, filled ? "var(--md-sys-color-on-primary,#ffffff)"
+                                   : "var(--md-sys-color-primary,#6750a4)");
+  }
+  style = layout_modifier(style, options);
+  zx_value receiver = u_get(scope, "rowReceiver");
+  if (u_is_undefined(receiver)) {
+    receiver = zxv_record("axis", zxv_string("row"));
+    u_set(scope, "rowReceiver", receiver);
+  }
+  zx_value body = layout_slot(scope, site, zxv_string("button"), content, receiver);
+  zx_value node = u_node("button", "ziran-button", body);
+  u_attr(node, "type", zxv_string("button"));
+  u_attr(node, "style", style);
+  if (enabled) {
+    u_attr(node, "onClick", action);
+  } else {
+    u_attr(node, "disabled", zxv_boolean(1));
+  }
+  emit_node(scope, node);
+  return zxv_undefined();
+}
+
 static zx_value emit_alert_dialog(zx_value scope, zx_value site, zx_value options) {
   check_active(scope);
   zx_value dismiss = u_get(options, "onDismissRequest");
@@ -905,6 +1013,167 @@ static zx_value emit_scaffold(zx_value scope, zx_value site, zx_value slots,
   return zxv_undefined();
 }
 
+/* Reuse the native editor for selection, masking and string input. A retained
+ * id keeps focus stable when icons or placeholders change the node order. */
+static zx_value outlined_id(zx_value scope, zx_value args) {
+  (void)args;
+  while (zxv_truth(u_get(scope, "parent"))) {
+    scope = u_get(scope, "parent");
+  }
+  double next = u_num(scope, "fieldSerial") + 1;
+  u_number(scope, "fieldSerial", next);
+  return u_pixels("ziran-outlined-", next, "");
+}
+
+static zx_value outlined_slot(zx_value scope, zx_value site, zx_value options,
+                              zx_value name) {
+  zx_value fn = zxv_get(options, name);
+  if (u_is_null(fn) || u_is_undefined(fn)) {
+    return zxv_undefined();
+  }
+  if (!u_is_function(fn)) {
+    zxv_throw(zxv_concat(zxv_string("Expected OutlinedTextField slot "), name));
+  }
+  return group_result(scope, site, name, zxv_list(fn), fn, COLLECT);
+}
+
+static zx_value outlined_mode(zx_value keyboard) {
+  if (u_is_undefined(keyboard) || u_is(keyboard, "text") || u_is(keyboard, "ascii") ||
+      u_is(keyboard, "password")) {
+    return zxv_string("text");
+  }
+  if (u_is(keyboard, "number") || u_is(keyboard, "number-password")) {
+    return zxv_string("numeric");
+  }
+  if (u_is(keyboard, "uri")) {
+    return zxv_string("url");
+  }
+  if (u_is(keyboard, "phone")) {
+    return zxv_string("tel");
+  }
+  if (u_is(keyboard, "email") || u_is(keyboard, "decimal")) {
+    return keyboard;
+  }
+  zxv_throw(zxv_string("Invalid OutlinedTextField keyboardOptions"));
+  return zxv_undefined();
+}
+
+static double outlined_lines(zx_value count, double initial) {
+  if (u_is_undefined(count)) {
+    return initial;
+  }
+  double n = u_value_number(count);
+  if (!zxv_is_number(count) || !(n >= 1 && n <= 2147483647 && n == floor(n))) {
+    zxv_throw(zxv_string("Expected a positive OutlinedTextField line count"));
+  }
+  return n;
+}
+
+static zx_value emit_outlined_field(zx_value scope, zx_value site, zx_value options) {
+  check_active(scope);
+  zx_value value = u_get(options, "value"), change = u_get(options, "onValueChange");
+  if (!zxv_is_string(value) || !u_is_function(change)) {
+    zxv_throw(zxv_string("OutlinedTextField requires string value and onValueChange"));
+  }
+  zx_value transform = u_get(options, "visualTransformation");
+  int masked = u_is(transform, "password");
+  if (!masked && !u_is_undefined(transform) && !u_is(transform, "none")) {
+    zxv_throw(zxv_string("Invalid OutlinedTextField visualTransformation"));
+  }
+  int single = zxv_truth(u_get(options, "singleLine"));
+  int enabled = !zxv_equal(u_get(options, "enabled"), zxv_boolean(0));
+  int readonly = zxv_truth(u_get(options, "readOnly"));
+  int error = zxv_truth(u_get(options, "isError"));
+  zx_value mode = outlined_mode(u_get(options, "keyboardOptions"));
+  zx_value id =
+      remember(scope, site, zxv_array(), zxv_bind(outlined_id, scope), zxv_undefined());
+  zx_value editor =
+      u_node(single ? "input" : "textarea", "ziran-outlined-editor", zxv_undefined());
+  u_attr(editor, "id", id);
+  u_attr(editor, "value", value);
+  u_attr(editor, "type", masked ? zxv_string("password") : zxv_string("text"));
+  u_attr(editor, "inputMode", mode);
+  u_attr(editor, "aria-invalid", zxv_boolean(error));
+  u_attr(editor, "disabled", zxv_boolean(!enabled));
+  u_attr(editor, "readOnly", zxv_boolean(readonly));
+  if (enabled && !readonly) {
+    u_attr(editor, "onInput", change);
+  }
+  zx_value editor_style =
+      zxv_string("width:100%;min-width:0;padding:0;border:none;background:transparent;"
+                 "font-size:16px;line-height:24px");
+  if (!single) {
+    double min = outlined_lines(u_get(options, "minLines"), 1);
+    double max = outlined_lines(u_get(options, "maxLines"), 2147483647);
+    if (min > max) {
+      zxv_throw(zxv_string("OutlinedTextField minLines exceeds maxLines"));
+    }
+    /* Native content sizing measures both explicit breaks and soft wraps. */
+    u_attr(editor, "rows", zxv_number(min));
+    editor_style = u_number_suffix(
+        u_suffix(editor_style, ";field-sizing:content;min-height:"), min * 24, "px");
+    if (max < 2147483647) {
+      editor_style =
+          u_number_suffix(u_suffix(editor_style, ";max-height:"), max * 24, "px");
+    }
+  }
+  u_attr(editor, "style", editor_style);
+  zx_value body = zxv_array(), row = zxv_array(), center = zxv_array();
+  zx_value label = outlined_slot(scope, site, options, zxv_string("label"));
+  if (zxv_truth(label)) {
+    zx_value caption = u_node("label", "ziran-outlined-label", label);
+    u_attr(caption, "htmlFor", id);
+    u_attr(caption, "style", zxv_string("font-size:12px;padding:0 16px"));
+    u_push(body, caption);
+  }
+  zx_value leading = outlined_slot(scope, site, options, zxv_string("leadingIcon"));
+  if (zxv_truth(leading)) {
+    u_push(row, leading);
+  }
+  if (!u_length(value)) {
+    zx_value hint = outlined_slot(scope, site, options, zxv_string("placeholder"));
+    if (zxv_truth(hint)) {
+      zx_value overlay = u_node("div", "ziran-outlined-placeholder", hint);
+      u_attr(overlay, "style",
+             zxv_string(
+                 "position:absolute;left:0;top:0;pointer-events:none;opacity:0.65"));
+      u_push(center, overlay);
+    }
+  }
+  u_push(center, editor);
+  u_push(row, u_element(zxv_string("div"),
+                        zxv_record("style",
+                                   zxv_string("position:relative;flex:1;min-width:0")),
+                        center));
+  zx_value trailing = outlined_slot(scope, site, options, zxv_string("trailingIcon"));
+  if (zxv_truth(trailing)) {
+    u_push(row, trailing);
+  }
+  zx_value border =
+      zxv_string("display:flex;align-items:center;gap:12px;min-height:56px;padding:"
+                 "12px 16px;border-radius:4px;border:1px solid ");
+  border = u_suffix(border, error ? "var(--md-sys-color-error,#b3261e)"
+                                  : "var(--md-sys-color-outline,#79747e)");
+  u_push(body, u_element(zxv_string("div"), zxv_record("style", border), row));
+  zx_value support = outlined_slot(scope, site, options, zxv_string("supportingText"));
+  if (zxv_truth(support)) {
+    zx_value note = u_node("div", "ziran-outlined-support", support);
+    u_attr(note, "id", u_suffix(id, "-support"));
+    u_attr(editor, "aria-describedby", u_suffix(id, "-support"));
+    u_attr(note, "style", zxv_string("padding:4px 16px;font-size:12px"));
+    u_push(body, note);
+  }
+  zx_value style = zxv_string(
+      "display:flex;flex-direction:column;min-width:0;width:280px;max-width:100%");
+  if (!enabled) {
+    style = u_suffix(style, ";opacity:0.38;pointer-events:none");
+  }
+  zx_value props = zxv_record("className", zxv_string("ziran-outlined-field"), "style",
+                              layout_modifier(style, options));
+  emit_node(scope, u_element(zxv_string("div"), props, body));
+  return zxv_undefined();
+}
+
 static void zx_module_init(void) {
   zxv_type_source(
       "export interface Composition { readonly __composition: unique symbol }\n"
@@ -937,6 +1206,26 @@ static void zx_module_init(void) {
       "\n"
       "export declare function emitFlowRow(scope:Scope,site:string,"
       "options:FlowRowOptions):void;\n"
+      "export interface ButtonColors "
+      "{containerColor?:number;contentColor?:number;disabledContainerColor?:number;"
+      "disabledContentColor?:number;}\n"
+      "export interface ButtonOptions "
+      "{onClick:()=>void;modifier?:string;enabled?:boolean;shape?:number;colors?:"
+      "ButtonColors;contentPadding?:number;content:(scope:Scope,receiver:{axis:string})"
+      "=>any;}\n"
+      "export declare function "
+      "emitButton(scope:Scope,site:string,variant:string,options:ButtonOptions):void;\n"
+      "export interface OutlinedFieldOptions "
+      "{value:string;onValueChange:(value:string)=>void;modifier?:string;enabled?:"
+      "boolean;readOnly?:boolean;isError?:boolean;singleLine?:boolean;minLines?:number;"
+      "maxLines?:number;"
+      "label?:((scope:Scope)=>any)|null;placeholder?:((scope:Scope)=>any)|null;"
+      "leadingIcon?:((scope:Scope)=>any)|null;trailingIcon?:((scope:Scope)=>any)|null;"
+      "supportingText?:((scope:Scope)=>any)|null;"
+      "keyboardOptions?:'text'|'ascii'|'number'|'password'|'number-password'|'uri'|'"
+      "email'|'phone'|'decimal';visualTransformation?:'none'|'password';}\n"
+      "export declare function "
+      "emitOutlinedField(scope:Scope,site:string,options:OutlinedFieldOptions):void;\n"
       "export interface AlertDialogOptions {onDismissRequest:()=>void;"
       "confirmButton:(scope:Scope)=>any;dismissButton?:(scope:Scope)=>any;"
       "icon?:(scope:Scope)=>any;title?:(scope:Scope)=>any;text?:(scope:Scope)=>any;}\n"
@@ -986,6 +1275,8 @@ static void zx_module_init(void) {
   zxv_export("emitBox", zxv_callback(emit_box));
   zxv_export("emitLinear", zxv_callback(emit_linear));
   zxv_export("emitFlowRow", zxv_callback(emit_flow_row));
+  zxv_export("emitOutlinedField", zxv_callback(emit_outlined_field));
+  zxv_export("emitButton", zxv_callback(emit_button));
   zxv_export("emitAlertDialog", zxv_callback(emit_alert_dialog));
   zxv_export("emitScaffold", zxv_callback(emit_scaffold));
   zxv_export("emitLazyColumn", zxv_callback(emit_lazy_column));

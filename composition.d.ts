@@ -58,6 +58,51 @@ export interface AlertDialogOptions {
   text?: (arg0: Scope) => any;
 }
 
+export interface ButtonOptions {
+  onClick: () => void;
+  modifier?: string;
+  enabled?: boolean;
+  shape?: number;
+  colors?: ButtonColors;
+  contentPadding?: number;
+  content: (arg0: Scope, arg1: { axis: string }) => any;
+}
+
+export interface ButtonColors {
+  containerColor?: number;
+  contentColor?: number;
+  disabledContainerColor?: number;
+  disabledContentColor?: number;
+}
+
+export interface OutlinedFieldOptions {
+  value: string;
+  onValueChange: (arg0: string) => void;
+  modifier?: string;
+  enabled?: boolean;
+  readOnly?: boolean;
+  isError?: boolean;
+  singleLine?: boolean;
+  minLines?: number;
+  maxLines?: number;
+  label?: ((arg0: Scope) => any) | null;
+  placeholder?: ((arg0: Scope) => any) | null;
+  leadingIcon?: ((arg0: Scope) => any) | null;
+  trailingIcon?: ((arg0: Scope) => any) | null;
+  supportingText?: ((arg0: Scope) => any) | null;
+  keyboardOptions?:
+    | "text"
+    | "ascii"
+    | "number"
+    | "password"
+    | "number-password"
+    | "uri"
+    | "email"
+    | "phone"
+    | "decimal";
+  visualTransformation?: "none" | "password";
+}
+
 export interface FlowRowOptions {
   modifier?: string;
   horizontalArrangement?: number | string;
@@ -159,6 +204,19 @@ export declare function emitAlertDialog(
   arg0: Scope,
   arg1: string,
   arg2: AlertDialogOptions
+): void;
+
+export declare function emitButton(
+  arg0: Scope,
+  arg1: string,
+  arg2: string,
+  arg3: ButtonOptions
+): void;
+
+export declare function emitOutlinedField(
+  arg0: Scope,
+  arg1: string,
+  arg2: OutlinedFieldOptions
 ): void;
 
 export declare function emitFlowRow(
