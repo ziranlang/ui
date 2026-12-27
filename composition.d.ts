@@ -49,6 +49,15 @@ export interface ScaffoldPadding {
   right: number | (() => number);
 }
 
+export interface AlertDialogOptions {
+  onDismissRequest: () => void;
+  confirmButton: (arg0: Scope) => any;
+  dismissButton?: (arg0: Scope) => any;
+  icon?: (arg0: Scope) => any;
+  title?: (arg0: Scope) => any;
+  text?: (arg0: Scope) => any;
+}
+
 export interface LinearOptions {
   modifier?: string;
   verticalArrangement?: number | string;
@@ -116,6 +125,12 @@ export declare function emitScaffold(
   arg1: string,
   arg2: ScaffoldSlots,
   arg3: (arg0: Scope, arg1: ScaffoldPadding) => any
+): void;
+
+export declare function emitAlertDialog(
+  arg0: Scope,
+  arg1: string,
+  arg2: AlertDialogOptions
 ): void;
 
 export declare function emitLinear(

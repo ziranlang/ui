@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Alert dialogs retain their content and actions while open and handle Back, Escape and outside presses.
+
 - Rows and columns group nested content with independent spacing and alignment.
 
 - Compositions can restore saved fields and keyed list rows after screen recreation.

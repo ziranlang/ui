@@ -634,6 +634,47 @@ static zx_value emit_linear(zx_value scope, zx_value site, zx_value axis,
   return zxv_undefined();
 }
 
+static zx_value emit_alert_dialog(zx_value scope, zx_value site, zx_value options) {
+  check_active(scope);
+  zx_value dismiss = u_get(options, "onDismissRequest");
+  if (!u_is_function(dismiss) || !u_is_function(u_get(options, "confirmButton"))) {
+    zxv_throw(zxv_string("AlertDialog requires onDismissRequest and confirmButton"));
+  }
+  const char *names[] = {"icon", "title", "text", "dismissButton", "confirmButton"};
+  zx_value body = zxv_array(), actions = zxv_array();
+  for (size_t i = 0; i < u_count(names); i++) {
+    zx_value name = zxv_string(names[i]);
+    zx_value fn = zxv_get(options, name);
+    if (u_is_null(fn) || u_is_undefined(fn)) {
+      continue;
+    }
+    if (!u_is_function(fn)) {
+      zxv_throw(zxv_concat(zxv_string("Expected AlertDialog slot "), name));
+    }
+    zx_value child = group_result(scope, site, name, zxv_list(fn), fn, 1);
+    if (!u_is_null(child) && !u_is_undefined(child)) {
+      u_push(i < 3 ? body : actions, child);
+    }
+  }
+  if (u_length(actions)) {
+    zx_value row = u_node("div", "ziran-dialog-actions", actions);
+    u_attr(row, "style",
+           zxv_string("display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px"));
+    u_push(body, row);
+  }
+  /* The renderer sends Back, Escape and outside presses to onCancel. The
+   * composition owns visibility, including after either button is pressed. */
+  zx_value dialog = u_node("dialog", "ziran-dialog", body);
+  u_attr(dialog, "open", zxv_boolean(1));
+  u_attr(dialog, "aria-modal", zxv_boolean(1));
+  u_attr(dialog, "closedby", zxv_string("any"));
+  u_attr(dialog, "onCancel", dismiss);
+  u_attr(dialog, "style",
+         zxv_string("display:flex;flex-direction:column;gap:16px;padding:24px"));
+  emit_node(scope, dialog);
+  return zxv_undefined();
+}
+
 static zx_value scaffold_bar(zx_value scope, zx_value site, zx_value fn,
                              zx_value padding, const char *edge) {
   if (!u_is_function(fn)) {
@@ -712,6 +753,11 @@ static void zx_module_init(void) {
       "content:(scope:Scope,receiver:{axis:string})=>any;}\n"
       "export declare function "
       "emitLinear(scope:Scope,site:string,axis:string,options:LinearOptions):void;\n"
+      "export interface AlertDialogOptions {onDismissRequest:()=>void;"
+      "confirmButton:(scope:Scope)=>any;dismissButton?:(scope:Scope)=>any;"
+      "icon?:(scope:Scope)=>any;title?:(scope:Scope)=>any;text?:(scope:Scope)=>any;}\n"
+      "export declare function emitAlertDialog(scope:Scope,site:string,"
+      "options:AlertDialogOptions):void;\n"
       "export interface ScaffoldSlots "
       "{topBar?:(scope:Scope)=>any;bottomBar?:(scope:Scope)=>any;"
       "snackbarHost?:(scope:Scope)=>any;contentWindowInsets?:ScaffoldPadding;}\n"
@@ -751,6 +797,7 @@ static void zx_module_init(void) {
       "export declare function writeState<T>(state:State<T>,value:T):boolean;\n");
   zxv_export("createComposition", zxv_callback(create_composition));
   zxv_export("emitLinear", zxv_callback(emit_linear));
+  zxv_export("emitAlertDialog", zxv_callback(emit_alert_dialog));
   zxv_export("emitScaffold", zxv_callback(emit_scaffold));
   zxv_export("emitLazyColumn", zxv_callback(emit_lazy_column));
   zxv_export("composeLazyList", zxv_callback(compose_lazy_list));

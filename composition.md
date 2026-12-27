@@ -79,3 +79,16 @@ Arrangements accept a nonnegative pixel gap, start, center, end, space-between,
 space-around or space-evenly. Alignment accepts start, center or end. The
 optional modifier is a resolved ZX style string. Test with
 `../../ziran run tests/linear.ts` from this directory.
+
+## Alert dialogs
+
+Call `emitAlertDialog(scope, site, options)` while the dialog should be open.
+The native `dialog` routes Back, Escape and outside presses to the required
+`onDismissRequest()` callback. Change the visibility state there to close it.
+The required `confirmButton` and optional `dismissButton` render their own
+controls and handle their own clicks. Neither action closes the dialog automatically.
+
+Each button, `icon`, `title` and `text` receives a separate scope keyed by site
+and slot name. Slots can return nodes or emit nested layouts. Removing a slot
+releases its remembered values. Removing the dialog releases all its slots.
+See `tests/alert-dialog.tsx` for a runnable example.
