@@ -1217,9 +1217,12 @@ static void control_semantics(zx_value node, zx_value options) {
 }
 
 static zx_value emit_control(zx_value scope, zx_value site, zx_value options,
-                             int slider) {
-  zx_value node =
-      u_node("input", slider ? "ziran-slider" : "ziran-switch", zxv_undefined());
+                             zx_value variant) {
+  int slider = u_is(variant, "slider"), checkbox = u_is(variant, "checkbox");
+  const char *name = slider     ? "ziran-slider"
+                     : checkbox ? "ziran-checkbox"
+                                : "ziran-switch";
+  zx_value node = u_node("input", name, zxv_undefined());
   zx_value id =
       remember(scope, site, zxv_array(), zxv_bind(outlined_id, scope), zxv_undefined());
   u_attr(node, "id", id);
@@ -1267,11 +1270,18 @@ static zx_value emit_control(zx_value scope, zx_value site, zx_value options,
     }
   } else {
     u_attr(node, "type", zxv_string("checkbox"));
-    u_attr(node, "role", zxv_string("switch"));
+    u_attr(node, "role", zxv_string(checkbox ? "checkbox" : "switch"));
     u_attr(node, "checked", u_get(options, "checked"));
-    u_attr(node, "style",
-           layout_modifier(zxv_string("width:52px;height:32px;border-radius:16px"),
-                           options));
+    const char *style = "width:52px;height:32px;border-radius:16px";
+    if (checkbox) {
+      style = "width:20px;height:20px;margin:14px";
+      if (u_is_null(change)) {
+        // The enclosing toggleable row owns focus and activation.
+        u_attr(node, "aria-hidden", zxv_string("true"));
+        style = "width:20px;height:20px;margin:2px;pointer-events:none";
+      }
+    }
+    u_attr(node, "style", layout_modifier(zxv_string(style), options));
     if (u_is_null(change)) {
       enabled = 0;
     }
@@ -1822,8 +1832,8 @@ static zx_value emit_material(zx_value scope, zx_value site, zx_value variant,
   if (u_is(variant, "canvas")) {
     return emit_canvas(scope, site, options);
   }
-  if (u_is(variant, "switch") || u_is(variant, "slider")) {
-    return emit_control(scope, site, options, u_is(variant, "slider"));
+  if (u_is(variant, "switch") || u_is(variant, "slider") || u_is(variant, "checkbox")) {
+    return emit_control(scope, site, options, variant);
   }
   if (u_is(variant, "navigation")) {
     return emit_navigation(scope, site, options);
