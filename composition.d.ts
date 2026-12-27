@@ -70,7 +70,15 @@ export declare function composeLazyList(
   arg3: LazySection[]
 ): import("ziran").Element;
 
+export declare function emitLazyColumn(
+  arg0: Scope,
+  arg1: string,
+  arg2: any,
+  arg3: LazySection[]
+): void;
+
 export declare function createComposition(
   arg0: (arg0: Scope) => any,
-  arg1: () => void
+  arg1: () => void,
+  arg2?: (arg0: string, arg1: any, arg2: LazySection[]) => LazyWindow
 ): Composition;

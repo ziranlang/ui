@@ -118,6 +118,7 @@ static zx_value draw(zx_value scope, zx_value render) {
   u_set(scope, "active", zxv_boolean(1));
   u_number(scope, "first", 0);
   u_set(scope, "next", zxv_array());
+  u_set(scope, "emitted", zxv_undefined());
   u_set(scope, "render", render);
   zx_value result = zxv_protect(zxv_bind(invoke_render, scope));
   u_set(scope, "active", zxv_boolean(0));
@@ -134,8 +135,27 @@ static zx_value draw(zx_value scope, zx_value render) {
   return u_at(result, 1);
 }
 
-static zx_value compose_group(zx_value parent, zx_value site, zx_value key,
-                              zx_value inputs, zx_value render) {
+/* A Unit-returning composable can emit multiple siblings. Retain the emitted
+ * nodes independently of its return value and replay them for skipped groups. */
+static void emit_node(zx_value scope, zx_value node) {
+  zx_value nodes = u_get(scope, "emitted");
+  if (!zxv_is_array(nodes)) {
+    nodes = zxv_array();
+    u_set(scope, "emitted", nodes);
+  }
+  u_push(nodes, node);
+}
+
+static zx_value rendered(zx_value scope, zx_value result) {
+  zx_value nodes = u_get(scope, "emitted");
+  if (!zxv_is_array(nodes)) {
+    return result;
+  }
+  return u_length(nodes) == 1 ? u_at(nodes, 0) : nodes;
+}
+
+static zx_value group_result(zx_value parent, zx_value site, zx_value key,
+                             zx_value inputs, zx_value render, int row) {
   zx_value child = claim(parent, site, key, 1);
   if (!zxv_truth(child)) {
     child = scope_new(parent);
@@ -147,7 +167,20 @@ static zx_value compose_group(zx_value parent, zx_value site, zx_value key,
   }
   u_set(child, "inputs", inputs);
   u_push(u_get(parent, "next"), child);
-  return draw(child, render);
+  zx_value value = draw(child, render);
+  if (row) {
+    return rendered(child, value);
+  }
+  zx_value nodes = u_get(child, "emitted");
+  for (size_t i = 0; i < u_length(nodes); i++) {
+    emit_node(parent, u_at(nodes, i));
+  }
+  return value;
+}
+
+static zx_value compose_group(zx_value parent, zx_value site, zx_value key,
+                              zx_value inputs, zx_value render) {
+  return group_result(parent, site, key, inputs, render, 0);
 }
 
 static zx_value mutable_state(zx_value initial) {
@@ -195,9 +228,10 @@ static zx_value write_state(zx_value state, zx_value value) {
   return zxv_boolean(1);
 }
 
-static zx_value create_composition(zx_value render, zx_value request) {
+static zx_value create_composition(zx_value render, zx_value request, zx_value layout) {
   zx_value root = scope_new(zxv_null());
   u_set(root, "content", render);
+  u_set(root, "layout", layout);
   u_set(root, "request", request);
   return root;
 }
@@ -207,7 +241,8 @@ static zx_value refresh(zx_value root, zx_value args) {
   if (zxv_truth(u_get(root, "disposed"))) {
     return zxv_null();
   }
-  return draw(root, u_get(root, "content"));
+  zx_value value = draw(root, u_get(root, "content"));
+  return rendered(root, value);
 }
 
 static zx_value compose_view(zx_value root) {
@@ -224,6 +259,9 @@ static zx_value dispose_composition(zx_value root) {
   u_set(root, "slots", zxv_array());
   u_set(root, "view", zxv_null());
   u_set(root, "content", zxv_null());
+  u_set(root, "layout", zxv_null());
+  u_set(root, "emitted", zxv_null());
+  u_set(root, "window", zxv_null());
   u_set(root, "request", zxv_null());
   dispose_slots(slots);
   return zxv_undefined();
@@ -296,8 +334,8 @@ static zx_value mounted_item(zx_value context, zx_value args) {
     }
   }
   zx_value inputs = zxv_list(render, index, u_get(props, "version"), type);
-  return compose_group(u_get(context, "scope"), zxv_string("row"), key, inputs,
-                       zxv_bind(draw_item, inputs));
+  return group_result(u_get(context, "scope"), zxv_string("row"), key, inputs,
+                      zxv_bind(draw_item, inputs), 1);
 }
 
 static zx_value measure_window(zx_value context, zx_value args) {
@@ -363,13 +401,41 @@ static zx_value compose_lazy_list(zx_value parent, zx_value site, zx_value props
   return build_list(parent, site, props, sections);
 }
 
+static zx_value emit_lazy_column(zx_value scope, zx_value site, zx_value options,
+                                 zx_value sections) {
+  check_active(scope);
+  zx_value root = scope;
+  while (zxv_truth(u_get(root, "parent"))) {
+    root = u_get(root, "parent");
+  }
+  zx_value layout = u_get(root, "layout");
+  if (!u_is_function(layout)) {
+    zxv_throw(zxv_string("LazyColumn requires a layout provider"));
+  }
+  zx_value props = zxv_call3(layout, site, options, sections);
+  if (!u_is_object(props) || !zxv_is_string(u_get(props, "id"))) {
+    zxv_throw(zxv_string("Missing LazyColumn layout id"));
+  }
+  zx_value height = u_get(props, "rowHeight");
+  if (!u_is_function(height) && !(zxv_is_number(height) && zxv_as_number(height) > 0)) {
+    zxv_throw(zxv_string("Missing LazyColumn row geometry"));
+  }
+  emit_node(scope, compose_lazy_list(scope, site, props, sections));
+  return zxv_undefined();
+}
+
 static void zx_module_init(void) {
   zxv_type_source(
       "export interface Composition { readonly __composition: unique symbol }\n"
       "export interface Scope { readonly __scope: unique symbol }\n"
       "export interface State<T> { readonly __state: T }\n"
       "export declare function "
-      "createComposition(render:(scope:Scope)=>any,requestFrame:()=>void):Composition;"
+      "createComposition(render:(scope:Scope)=>any,requestFrame:()=>void,"
+      "layout?:(site:string,options:any,sections:LazySection[])=>LazyWindow):"
+      "Composition;"
+      "\n"
+      "export declare function "
+      "emitLazyColumn(scope:Scope,site:string,options:any,sections:LazySection[]):void;"
       "\n"
       "export interface LazySection {items:number|any[];key?:(item:any)=>string|number;"
       "contentType?:(item:any)=>any;render:(scope:Scope,item:any)=>any;}\n"
@@ -395,6 +461,7 @@ static void zx_module_init(void) {
       "export declare function readState<T>(scope:Scope|null,state:State<T>):T;\n"
       "export declare function writeState<T>(state:State<T>,value:T):boolean;\n");
   zxv_export("createComposition", zxv_callback(create_composition));
+  zxv_export("emitLazyColumn", zxv_callback(emit_lazy_column));
   zxv_export("composeLazyList", zxv_callback(compose_lazy_list));
   zxv_export("composeList", zxv_callback(compose_list));
   zxv_export("composeView", zxv_callback(compose_view));

@@ -42,3 +42,11 @@ optional `key(item)` and `contentType(item)` callbacks. A count supplies a
 zero-based local index. Use a count of one for a header. Replace the section
 list on composition when collection sizes change. Keys are unique across the
 mounted window. Numbers, strings and unkeyed global positions are distinct.
+
+A composition that uses `emitLazyColumn` supplies a layout callback as the
+third argument to `createComposition`. It receives the call site, layout
+options and sections and returns the list id and row geometry. Missing layout
+is an error. The root view exposes emitted nodes in source order, including
+nodes retained by a nested group that skipped rendering. A single emitted
+node is returned directly. Run `../../ziran run tests/lazy-layout.ts` and
+`../../ziran run tests/lazy-sections.ts` to check both layers.

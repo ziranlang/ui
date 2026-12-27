@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Virtual lists mix single rows, collections and indexed ranges, keep state when rows move and release it when rows leave the mounted window.
+- Compositions retain nested list layouts. Virtual lists mix single rows, collections and indexed ranges, keep state when rows move and release it when rows leave the mounted window.
 
 - Labels can share a minimum column width and skip an extra layout when they fit.
 
