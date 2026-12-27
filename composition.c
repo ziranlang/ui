@@ -29,7 +29,10 @@ static void check_active(zx_value scope) {
 static zx_value claim(zx_value scope, zx_value site, zx_value key, int group) {
   check_active(scope);
   zx_value slots = u_get(scope, "slots");
-  for (size_t i = 0; i < u_length(slots); ++i) {
+  /* Preserve skipped keys for later moves. In stable order each lookup now
+   * visits one slot instead of rescanning the entire consumed prefix. */
+  size_t first = (size_t)u_num(scope, "first"), count = u_length(slots);
+  for (size_t i = first; i < count; ++i) {
     zx_value slot = u_at(slots, i);
     if (!zxv_truth(slot) || !zxv_equal(u_get(slot, "site"), site) ||
         !zxv_equal(u_get(slot, "key"), key) ||
@@ -37,6 +40,13 @@ static zx_value claim(zx_value scope, zx_value site, zx_value key, int group) {
       continue;
     }
     zxv_set(slots, zxv_number(i), zxv_null());
+    if (i == first) {
+      ++first;
+      while (first < count && !zxv_truth(u_at(slots, first))) {
+        ++first;
+      }
+      u_number(scope, "first", first);
+    }
     return slot;
   }
   return zxv_null();
@@ -106,6 +116,7 @@ static zx_value draw(zx_value scope, zx_value render) {
   unsubscribe(scope);
   u_set(scope, "dirty", zxv_boolean(0));
   u_set(scope, "active", zxv_boolean(1));
+  u_number(scope, "first", 0);
   u_set(scope, "next", zxv_array());
   u_set(scope, "render", render);
   zx_value result = zxv_protect(zxv_bind(invoke_render, scope));

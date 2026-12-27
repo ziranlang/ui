@@ -120,5 +120,25 @@ export function main() {
   writeState(b, 22);
   check(requests === 4 && leftView() === 44, "new subscription retained");
   disposeComposition(left);
+  // Claim a later slot before the first, then consume a repeated site. A
+  // lookup must never skip earlier unmatched slots or reuse a claimed one.
+  let serial = 0;
+  const keys = mutableState([1, 2, 1, 3]);
+  const list = createComposition(
+    (s: any) =>
+      readState(s, keys).map((key: number) =>
+        composeGroup(s, "item", key, [], (child: any) =>
+          remember(child, "serial", [], () => ++serial)
+        )
+      ),
+    () => {}
+  );
+  const items = composeView(list);
+  check(items().join() === "1,2,3,4", "initial repeated sites");
+  writeState(keys, [2, 1, 3, 1]);
+  check(items().join() === "2,1,4,3", "noncontiguous claims");
+  writeState(keys, [2, 1, 3, 1, 1]);
+  check(items().join() === "2,1,4,3,5", "new repeated slot");
+  disposeComposition(list);
   print("ZX composition passed");
 }

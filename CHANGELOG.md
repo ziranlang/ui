@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Retained UI lists skip already matched rows when updating in order.
+
 - Labels can share a minimum column width and skip an extra layout when they fit.
 
 - Large lists spend less time checking component properties and evaluating bindings.
