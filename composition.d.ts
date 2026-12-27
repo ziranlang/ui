@@ -248,6 +248,12 @@ export declare function composeEffect(
   arg3: () => () => void
 ): void;
 
+export declare function observeResume(
+  arg0: () => string,
+  arg1: (arg0: (arg0: string) => void) => () => void,
+  arg2: () => () => void
+): () => void;
+
 export declare const composeGroup: <T>(
   arg0: Scope,
   arg1: string | number,

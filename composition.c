@@ -225,6 +225,71 @@ static void cancel_effect(zx_value slot) {
   }
 }
 
+/* Focus may change while an Android activity remains resumed. Only actual
+ * background transitions end an interval. Ignore queued calls after disposal. */
+static zx_value resume_transition(zx_value entry, zx_value args) {
+  zx_value state = u_at(args, 0);
+  if (zxv_truth(u_get(entry, "closed"))) {
+    return zxv_undefined();
+  }
+  if (u_is(state, "background")) {
+    u_set(entry, "active", zxv_boolean(0));
+    cancel_effect(entry);
+  } else if (u_is(state, "active") && !zxv_truth(u_get(entry, "active"))) {
+    u_set(entry, "active", zxv_boolean(1));
+    zx_value result = zxv_protect(u_get(entry, "start"));
+    if (!zxv_truth(u_at(result, 0)) || !u_is_function(u_at(result, 1))) {
+      u_set(entry, "active", zxv_boolean(0));
+      zxv_throw(zxv_truth(u_at(result, 0))
+                    ? zxv_string("Resume effect requires cleanup")
+                    : u_at(result, 1));
+    }
+    zx_value cleanup = u_at(result, 1);
+    if (zxv_truth(u_get(entry, "closed")) || !zxv_truth(u_get(entry, "active"))) {
+      zxv_call0(cleanup);
+    } else {
+      u_set(entry, "cancel", cleanup);
+    }
+  }
+  return zxv_undefined();
+}
+
+static zx_value resume_close(zx_value entry, zx_value args) {
+  (void)args;
+  if (!zxv_truth(u_get(entry, "closed"))) {
+    u_set(entry, "closed", zxv_boolean(1));
+    zxv_call0(u_get(entry, "unsubscribe"));
+    cancel_effect(entry);
+  }
+  return zxv_undefined();
+}
+
+static zx_value resume_initial(zx_value pair, zx_value args) {
+  (void)args;
+  return zxv_call1(u_at(pair, 0), u_at(pair, 1));
+}
+
+static zx_value observe_resume(zx_value current, zx_value listen, zx_value start) {
+  zx_value entry = zxv_record("start", start);
+  zx_value initial = zxv_call0(current);
+  if (!u_is(initial, "active") && !u_is(initial, "background")) {
+    zxv_throw(zxv_string("Unknown host lifecycle state"));
+  }
+  zx_value change = zxv_bind(resume_transition, entry);
+  zx_value unsubscribe = zxv_call1(listen, change);
+  if (!u_is_function(unsubscribe)) {
+    zxv_throw(zxv_string("Expected window listener removal callback"));
+  }
+  u_set(entry, "unsubscribe", unsubscribe);
+  zx_value close = zxv_bind(resume_close, entry);
+  zx_value result = zxv_protect(zxv_bind(resume_initial, zxv_list(change, initial)));
+  if (!zxv_truth(u_at(result, 0))) {
+    zxv_call0(close);
+    zxv_throw(u_at(result, 1));
+  }
+  return close;
+}
+
 static void dispose_slots(zx_value slots) {
   for (size_t i = u_length(slots); i > 0; --i) {
     zx_value slot = u_at(slots, i - 1);
@@ -2070,6 +2135,9 @@ static zx_value emit_outlined_field(zx_value scope, zx_value site, zx_value opti
 
 static void zx_module_init(void) {
   zxv_type_source(
+      "export declare function "
+      "observeResume(current:()=>string,listen:(change:(state:string)=>void)=>()=>void,"
+      "start:()=>()=>void):()=>void;\n"
       "export interface Composition { readonly __composition: unique symbol }\n"
       "export interface Scope { readonly __scope: unique symbol }\n"
       "export declare function bindCompositionContext(scope:Scope,owner:object):void;\n"
@@ -2231,6 +2299,7 @@ static void zx_module_init(void) {
   zxv_export("disposeComposition", zxv_callback(dispose_composition));
   zxv_export("composeKeyed", zxv_callback(compose_keyed));
   zxv_export("composeGroup", zxv_callback(compose_group));
+  zxv_export("observeResume", zxv_callback(observe_resume));
   zxv_export("composeEffect", zxv_callback(compose_effect));
   zxv_export("remember", zxv_callback(remember));
   zxv_export("saveComposition", zxv_callback(save_scope));
