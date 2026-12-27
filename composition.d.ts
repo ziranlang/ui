@@ -61,6 +61,7 @@ export interface AlertDialogOptions {
 export interface ButtonOptions {
   onClick: () => void;
   description?: string;
+  stateDescription?: string;
   liveRegion?: string;
   modifier?: string;
   enabled?: boolean;
@@ -113,7 +114,10 @@ export interface MaterialOptions {
   leadingIcon?: (arg0: Scope) => any;
   trailingIcon?: (arg0: Scope) => any;
   description?: string;
+  stateDescription?: string;
   liveRegion?: string;
+  progress?: () => number;
+  trackColor?: number;
   value?: number;
   valueRange?: number[];
   steps?: number;
@@ -146,6 +150,7 @@ export interface OutlinedFieldOptions {
   value: string;
   onValueChange: (arg0: string) => void;
   description?: string;
+  stateDescription?: string;
   liveRegion?: string;
   modifier?: string;
   enabled?: boolean;
@@ -174,6 +179,7 @@ export interface OutlinedFieldOptions {
 
 export interface FlowRowOptions {
   description?: string;
+  stateDescription?: string;
   liveRegion?: string;
   modifier?: string;
   horizontalArrangement?: number | string;
@@ -198,6 +204,7 @@ export interface LinearOptions {
     move: (arg0: string, arg1: number | null, arg2: number | null) => boolean;
   };
   description?: string;
+  stateDescription?: string;
   liveRegion?: string;
   modifier?: string;
   verticalArrangement?: number | string;
@@ -212,6 +219,7 @@ export interface BoxOptions {
   semanticSelected?: boolean;
   afterSemantics?: string;
   description?: string;
+  stateDescription?: string;
   liveRegion?: string;
   modifier?: string;
   contentAlignment?: string;

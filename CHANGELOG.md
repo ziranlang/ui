@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Determinate progress bars display themed tracks and expose their current value and control state to assistive technology.
 - Compose charts accept taps and horizontal drags while allowing vertical scrolling.
 - Compose rows and columns retain independent scroll positions and keep content padding inside the scrolling area.
 - Clickable Compose rows, columns and boxes expose accessible labels and selection state.

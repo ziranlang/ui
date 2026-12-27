@@ -200,3 +200,10 @@ A `canvas` measures its content after padding. The `onDraw` callback receives
 and `circle` records in logical units. A numeric `style` strokes a shape with
 that width. Without it rectangles and circles are filled. Equal measurements
 leave the scope clean. The host renders the resulting SVG nodes directly.
+
+Use `emitMaterial` with `linear-progress` and a `progress` callback for a
+bounded task such as a step count. Each render reads the fraction once and
+clamps it to 0 through 1 for both the fill and accessible value. The shared
+Material renderer supplies theme colors, layout modifiers and semantics for
+Kotlin and TypeScript callers. `color` and `trackColor` override the theme.
+`stateDescription` describes the current state separately from the label.

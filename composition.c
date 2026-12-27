@@ -1183,6 +1183,10 @@ static void control_semantics(zx_value node, zx_value options) {
   if (zxv_is_string(label)) {
     u_attr(node, "aria-label", label);
   }
+  zx_value state = u_get(options, "stateDescription");
+  if (zxv_is_string(state)) {
+    u_attr(node, "aria-description", state);
+  }
   if (zxv_is_string(live)) {
     u_attr(node, "aria-live", live);
   }
@@ -1728,11 +1732,56 @@ static zx_value emit_icon(zx_value scope, zx_value options) {
   return zxv_undefined();
 }
 
+static zx_value emit_linear_progress(zx_value scope, zx_value options) {
+  zx_value progress = u_get(options, "progress");
+  if (!u_is_function(progress)) {
+    zxv_throw(zxv_string("LinearProgressIndicator requires progress"));
+  }
+  zx_value current = zxv_call0(progress);
+  if (!zxv_is_number(current) || !isfinite(zxv_as_number(current))) {
+    zxv_throw(zxv_string("Expected finite LinearProgressIndicator progress"));
+  }
+  double value = zxv_as_number(current);
+  value = value < 0 ? 0 : value > 1 ? 1 : value;
+
+  zx_value color = u_get(options, "color"), track = u_get(options, "trackColor");
+  if (u_is_undefined(color)) {
+    color = material_role(scope, "primary");
+  }
+  if (u_is_undefined(track)) {
+    track = material_role(scope, "secondaryContainer");
+  }
+  zx_value fill = u_node("div", "ziran-linear-progress-fill", zxv_undefined());
+  zx_value style = u_number_suffix(zxv_string("height:100%;border-radius:999px;width:"),
+                                   value * 100, "%;background:");
+  style = u_is_undefined(color) ? u_suffix(style, "var(--md-sys-color-primary,#6750a4)")
+                                : material_color(style, color);
+  u_attr(fill, "style", style);
+
+  zx_value node = u_node("div", "ziran-linear-progress", fill);
+  style = zxv_string("width:240px;max-width:100%;height:4px;border-radius:999px;"
+                     "overflow:hidden;background:");
+  style = u_is_undefined(track)
+              ? u_suffix(style, "var(--md-sys-color-secondary-container,#e8def8)")
+              : material_color(style, track);
+  u_attr(node, "style", layout_modifier(style, options));
+  control_semantics(node, options);
+  u_attr(node, "role", zxv_string("progressbar"));
+  u_attr(node, "aria-valuemin", zxv_string("0"));
+  u_attr(node, "aria-valuemax", zxv_string("1"));
+  u_attr(node, "aria-valuenow", zxv_to_string(zxv_number(value)));
+  emit_node(scope, node);
+  return zxv_undefined();
+}
+
 static zx_value emit_material(zx_value scope, zx_value site, zx_value variant,
                               zx_value options) {
   check_active(scope);
   if (u_is(variant, "icon")) {
     return emit_icon(scope, options);
+  }
+  if (u_is(variant, "linear-progress")) {
+    return emit_linear_progress(scope, options);
   }
   if (u_is(variant, "divider")) {
     zx_value thickness = u_get(options, "thickness"), color = u_get(options, "color");
@@ -2238,7 +2287,8 @@ static void zx_module_init(void) {
       "export interface BoxScope {readonly __boxScope: unique symbol}\n"
       "export interface BoxOptions "
       "{activate?:()=>void;semanticSelected?:boolean;afterSemantics?:string;"
-      "description?:string;liveRegion?:string;modifier?:string;contentAlignment?:"
+      "description?:string;"
+      "stateDescription?:string;liveRegion?:string;modifier?:string;contentAlignment?:"
       "string;"
       "content?:(scope:Scope,receiver:BoxScope)=>any;}\n"
       "export declare function "
@@ -2247,7 +2297,8 @@ static void zx_module_init(void) {
       "{activate?:()=>void;semanticSelected?:boolean;afterSemantics?:string;scroll?:{"
       "state:State<number>;horizontal:boolean;outer:string;inner:string;move:"
       "(id:string,x:"
-      "number|null,y:number|null)=>boolean};description?:string;liveRegion?:string;"
+      "number|null,y:number|null)=>boolean};description?:string;"
+      "stateDescription?:string;liveRegion?:string;"
       "modifier?:string;verticalArrangement?:"
       "number|string;"
       "horizontalArrangement?:number|string;horizontalAlignment?:string;"
@@ -2257,7 +2308,8 @@ static void zx_module_init(void) {
       "emitLinear(scope:Scope,site:string,axis:string,options:LinearOptions):void;\n"
       "export interface FlowRowScope {readonly __flowRowScope: unique symbol}\n"
       "export interface FlowRowOptions "
-      "{description?:string;liveRegion?:string;modifier?:string;"
+      "{description?:string;"
+      "stateDescription?:string;liveRegion?:string;modifier?:string;"
       "horizontalArrangement?:number|string;verticalArrangement?:number|string;"
       "itemVerticalAlignment?:string;content:(scope:Scope,receiver:FlowRowScope)=>any;}"
       "\n"
@@ -2280,7 +2332,9 @@ static void zx_module_init(void) {
       "enabled?:boolean;selected?:boolean;onClick?:()=>void;alwaysShowLabel?:boolean;"
       "label?:(scope:Scope)=>any;icon?:(scope:Scope)=>any;leadingIcon?:(scope:Scope)=>"
       "any;"
-      "trailingIcon?:(scope:Scope)=>any;description?:string;liveRegion?:string;"
+      "trailingIcon?:(scope:Scope)=>any;description?:string;"
+      "stateDescription?:string;liveRegion?:string;"
+      "progress?:()=>number;trackColor?:number;"
       "value?:number;valueRange?:number[];steps?:number;onValueChange?:(v:string)=>"
       "void;"
       "onValueChangeFinished?:()=>void;checked?:boolean;onCheckedChange?:((v:boolean)=>"
@@ -2299,14 +2353,16 @@ static void zx_module_init(void) {
       "{containerColor?:number;contentColor?:number;disabledContainerColor?:number;"
       "disabledContentColor?:number;}\n"
       "export interface ButtonOptions "
-      "{onClick:()=>void;description?:string;liveRegion?:string;modifier?:string;"
+      "{onClick:()=>void;description?:string;"
+      "stateDescription?:string;liveRegion?:string;modifier?:string;"
       "enabled?:boolean;shape?:number;colors?:"
       "ButtonColors;contentPadding?:number;content:(scope:Scope,receiver:{axis:string})"
       "=>any;}\n"
       "export declare function "
       "emitButton(scope:Scope,site:string,variant:string,options:ButtonOptions):void;\n"
       "export interface OutlinedFieldOptions "
-      "{value:string;onValueChange:(value:string)=>void;description?:string;liveRegion?"
+      "{value:string;onValueChange:(value:string)=>void;description?:string;"
+      "stateDescription?:string;liveRegion?"
       ":string;modifier?:string;enabled?:"
       "boolean;readOnly?:boolean;isError?:boolean;singleLine?:boolean;minLines?:number;"
       "maxLines?:number;"
