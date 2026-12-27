@@ -8,6 +8,10 @@
       "source": "animation.ts",
       "kind": "library"
     },
+    "composition": {
+      "source": "composition.c",
+      "kind": "library"
+    },
     "dialog": {
       "source": "dialog.tsx",
       "kind": "library"
