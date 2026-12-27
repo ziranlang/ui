@@ -98,6 +98,13 @@ export declare const remember: <T>(
   arg3: () => T,
   arg4?: (arg0: T) => void
 ) => T;
+export declare const composeKeyed: <T>(
+  arg0: Scope,
+  arg1: string | number,
+  arg2: unknown[],
+  arg3: (arg0: Scope) => T
+) => T;
+
 export declare const composeGroup: <T>(
   arg0: Scope,
   arg1: string | number,

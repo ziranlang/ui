@@ -13,6 +13,12 @@ until its keys change or the slot leaves composition. Repeated sites match in
 encounter order. Put repeated movable slots inside keyed groups. Keys, inputs
 and observable values use ZX value equality, with identity for objects.
 
+`composeKeyed(scope, site, keys, render)` retains content by an ordered tuple
+of keys. Each component follows ZX equality. Equal tuples at the same site
+match in encounter order. The tuple is captured at the call, so later edits
+to the caller's array cannot change the group identity. Saved groups require
+scalar components. See `tests/keyed.ts` for reorder and recreation checks.
+
 `readState(scope, state)` subscribes the rendering group until its next render
 or removal. Event handlers can use `readState(null, state)` without subscribing.
 `writeState(state, value)` invalidates readers and their ancestors and requests

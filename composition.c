@@ -26,8 +26,14 @@ static void check_active(zx_value scope) {
   }
 }
 
+enum GroupMode { ORDINARY, COLLECT, KEYED };
+
+static int same_key(zx_value a, zx_value b, int keyed) {
+  return keyed ? same_inputs(a, b) : zxv_equal(a, b);
+}
+
 static zx_value claim(zx_value scope, zx_value site, zx_value key, int group,
-                      int saveable) {
+                      int saveable, int keyed) {
   check_active(scope);
   zx_value slots = u_get(scope, "slots");
   /* Preserve skipped keys for later moves. In stable order each lookup now
@@ -36,7 +42,8 @@ static zx_value claim(zx_value scope, zx_value site, zx_value key, int group,
   for (size_t i = first; i < count; ++i) {
     zx_value slot = u_at(slots, i);
     if (!zxv_truth(slot) || !zxv_equal(u_get(slot, "site"), site) ||
-        !zxv_equal(u_get(slot, "key"), key) ||
+        !!zxv_truth(u_get(slot, "keyed")) != keyed ||
+        !same_key(u_get(slot, "key"), key, keyed) ||
         !!zxv_truth(u_get(slot, "saveable")) != saveable ||
         !zxv_equal(u_get(slot, "group"), zxv_boolean(group))) {
       continue;
@@ -63,6 +70,29 @@ static int scalar(zx_value value) {
          (zxv_is_number(value) && isfinite(zxv_as_number(value)));
 }
 
+static zx_value key_tuple(zx_value keys) {
+  zx_value tuple = zxv_array();
+  for (size_t i = 0; i < u_length(keys); ++i) {
+    u_push(tuple, u_at(keys, i));
+  }
+  return tuple;
+}
+
+static int snapshot_key(zx_value key, zx_value kind) {
+  if (!u_is(kind, "keyed")) {
+    return scalar(key);
+  }
+  if (!zxv_is_array(key)) {
+    return 0;
+  }
+  for (size_t i = 0; i < u_length(key); ++i) {
+    if (!scalar(u_at(key, i))) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
 static zx_value save_scope(zx_value scope) {
   if (zxv_truth(u_get(scope, "active")) || zxv_truth(u_get(scope, "disposed"))) {
     zxv_throw(zxv_string("Cannot save an active or disposed composition"));
@@ -82,7 +112,7 @@ static zx_value save_scope(zx_value scope) {
              key = u_get(slot, "key");
     zx_value kind, payload;
     if (zxv_truth(u_get(slot, "group"))) {
-      kind = zxv_string("group");
+      kind = zxv_string(zxv_truth(u_get(slot, "keyed")) ? "keyed" : "group");
       payload = save_scope(slot);
     } else if (zxv_truth(u_get(slot, "listScope"))) {
       kind = zxv_string("list");
@@ -96,11 +126,14 @@ static zx_value save_scope(zx_value scope) {
     } else {
       continue;
     }
-    if (!scalar(key)) {
+    if (!snapshot_key(key, kind)) {
       if (!u_length(payload)) {
         continue;
       }
       zxv_throw(zxv_string("Unsupported saved group key"));
+    }
+    if (u_is(kind, "keyed")) {
+      key = key_tuple(key);
     }
     u_push(result, zxv_list(u_get(slot, "site"), key, kind, payload));
   }
@@ -116,14 +149,16 @@ static zx_value restore_scope(zx_value scope, zx_value saved) {
   zx_value pending = zxv_array();
   for (size_t i = 0; i < u_length(saved); ++i) {
     zx_value entry = u_at(saved, i);
-    if (!zxv_is_array(entry) || u_length(entry) != 4 || !scalar(u_at(entry, 1)) ||
+    if (!zxv_is_array(entry) || u_length(entry) != 4 ||
+        !snapshot_key(u_at(entry, 1), u_at(entry, 2)) ||
         !(zxv_is_string(u_at(entry, 0)) || zxv_is_number(u_at(entry, 0)))) {
       zxv_throw(zxv_string("Invalid saved composition entry"));
     }
     zx_value kind = u_at(entry, 2), payload = u_at(entry, 3);
-    if (u_is(kind, "state") ? !scalar(payload)
-                            : (!(u_is(kind, "group") || u_is(kind, "list")) ||
-                               !zxv_is_array(payload))) {
+    if (u_is(kind, "state")
+            ? !scalar(payload)
+            : (!(u_is(kind, "group") || u_is(kind, "keyed") || u_is(kind, "list")) ||
+               !zxv_is_array(payload))) {
       zxv_throw(zxv_string("Invalid saved composition payload"));
     }
     u_push(pending, entry);
@@ -137,7 +172,8 @@ static zx_value consume(zx_value scope, zx_value site, zx_value key, zx_value ki
   for (size_t i = 0; i < u_length(pending); ++i) {
     zx_value entry = u_at(pending, i);
     if (zxv_truth(entry) && zxv_equal(u_at(entry, 0), site) &&
-        zxv_equal(u_at(entry, 1), key) && zxv_equal(u_at(entry, 2), kind)) {
+        zxv_equal(u_at(entry, 2), kind) &&
+        same_key(u_at(entry, 1), key, u_is(kind, "keyed"))) {
       zxv_set(pending, zxv_number(i), zxv_null());
       return u_at(entry, 3);
     }
@@ -178,7 +214,7 @@ static void dispose_slots(zx_value slots) {
 
 static zx_value remember(zx_value scope, zx_value site, zx_value keys, zx_value init,
                          zx_value dispose) {
-  zx_value slot = claim(scope, site, zxv_null(), 0, 0);
+  zx_value slot = claim(scope, site, zxv_null(), 0, 0, 0);
   if (zxv_truth(slot) && !same_inputs(keys, u_get(slot, "inputs"))) {
     if (u_is_function(u_get(slot, "dispose"))) {
       zxv_call1(u_get(slot, "dispose"), u_get(slot, "value"));
@@ -249,15 +285,19 @@ static zx_value rendered(zx_value scope, zx_value result) {
 }
 
 static zx_value group_result(zx_value parent, zx_value site, zx_value key,
-                             zx_value inputs, zx_value render, int collect) {
-  zx_value child = claim(parent, site, key, 1, 0);
+                             zx_value inputs, zx_value render, enum GroupMode mode) {
+  int keyed = mode == KEYED;
+  zx_value child = claim(parent, site, key, 1, 0, keyed);
   if (!zxv_truth(child)) {
     child = scope_new(parent);
-    zx_value saved = consume(parent, site, key, zxv_string("group"));
+    zx_value saved = consume(parent, site, key, zxv_string(keyed ? "keyed" : "group"));
     if (zxv_is_array(saved)) {
       restore_scope(child, saved);
     }
     u_set(child, "site", site);
+    if (keyed) {
+      u_set(child, "keyed", zxv_boolean(1));
+    }
     u_set(child, "key", key);
     u_set(child, "group", zxv_boolean(1));
   } else if (!same_inputs(inputs, u_get(child, "inputs"))) {
@@ -266,7 +306,7 @@ static zx_value group_result(zx_value parent, zx_value site, zx_value key,
   u_set(child, "inputs", inputs);
   u_push(u_get(parent, "next"), child);
   zx_value value = draw(child, render);
-  if (collect) {
+  if (mode == COLLECT) {
     return rendered(child, value);
   }
   zx_value nodes = u_get(child, "emitted");
@@ -278,7 +318,17 @@ static zx_value group_result(zx_value parent, zx_value site, zx_value key,
 
 static zx_value compose_group(zx_value parent, zx_value site, zx_value key,
                               zx_value inputs, zx_value render) {
-  return group_result(parent, site, key, inputs, render, 0);
+  return group_result(parent, site, key, inputs, render, ORDINARY);
+}
+
+/* A fresh tuple must match by component, including when siblings move.
+ * Ordinary composeGroup object and array keys still use identity. */
+static zx_value compose_keyed(zx_value parent, zx_value site, zx_value keys,
+                              zx_value render) {
+  if (!zxv_is_array(keys) || !u_is_function(render)) {
+    zxv_throw(zxv_string("Expected composition keys and content"));
+  }
+  return group_result(parent, site, key_tuple(keys), zxv_list(render), render, KEYED);
 }
 
 static zx_value mutable_state(zx_value initial) {
@@ -287,7 +337,7 @@ static zx_value mutable_state(zx_value initial) {
 
 static zx_value remember_saveable_state(zx_value scope, zx_value site, zx_value keys,
                                         zx_value init) {
-  zx_value slot = claim(scope, site, zxv_null(), 0, 1);
+  zx_value slot = claim(scope, site, zxv_null(), 0, 1, 0);
   if (!zxv_truth(slot) || !same_inputs(keys, u_get(slot, "inputs"))) {
     zx_value saved = consume(scope, site, zxv_null(), zxv_string("state"));
     zx_value state = u_is_undefined(saved) ? zxv_call0(init) : mutable_state(saved);
@@ -447,7 +497,7 @@ static zx_value mounted_item(zx_value context, zx_value args) {
   }
   zx_value inputs = zxv_list(render, index, u_get(props, "version"), type);
   return group_result(u_get(context, "scope"), zxv_string("row"), key, inputs,
-                      zxv_bind(draw_item, inputs), 1);
+                      zxv_bind(draw_item, inputs), COLLECT);
 }
 
 static zx_value measure_window(zx_value context, zx_value args) {
@@ -559,7 +609,7 @@ static zx_value snackbar_style(zx_value padding, zx_value args) {
 static zx_value layout_slot(zx_value scope, zx_value site, zx_value name, zx_value fn,
                             zx_value value) {
   zx_value inputs = zxv_list(fn, value);
-  return group_result(scope, site, name, inputs, zxv_bind(draw_item, inputs), 1);
+  return group_result(scope, site, name, inputs, zxv_bind(draw_item, inputs), COLLECT);
 }
 
 static zx_value layout_modifier(zx_value style, zx_value options) {
@@ -728,7 +778,7 @@ static zx_value emit_alert_dialog(zx_value scope, zx_value site, zx_value option
     if (!u_is_function(fn)) {
       zxv_throw(zxv_concat(zxv_string("Expected AlertDialog slot "), name));
     }
-    zx_value child = group_result(scope, site, name, zxv_list(fn), fn, 1);
+    zx_value child = group_result(scope, site, name, zxv_list(fn), fn, COLLECT);
     if (!u_is_null(child) && !u_is_undefined(child)) {
       u_push(i < 3 ? body : actions, child);
     }
@@ -864,6 +914,9 @@ static void zx_module_init(void) {
       "export declare function composeView(root:Composition):()=>any;\n"
       "export declare function disposeComposition(root:Composition):void;\n"
       "export declare function "
+      "composeKeyed<T>(scope:Scope,site:string|number,keys:unknown[],render:(child:"
+      "Scope)=>T):T;\n"
+      "export declare function "
       "composeGroup<T>(scope:Scope,site:string|number,key:unknown,inputs:unknown[],"
       "render:(child:Scope)=>T):T;\n"
       "export declare function "
@@ -887,6 +940,7 @@ static void zx_module_init(void) {
   zxv_export("composeList", zxv_callback(compose_list));
   zxv_export("composeView", zxv_callback(compose_view));
   zxv_export("disposeComposition", zxv_callback(dispose_composition));
+  zxv_export("composeKeyed", zxv_callback(compose_keyed));
   zxv_export("composeGroup", zxv_callback(compose_group));
   zxv_export("remember", zxv_callback(remember));
   zxv_export("saveComposition", zxv_callback(save_scope));

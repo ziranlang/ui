@@ -6,7 +6,7 @@
 
 - Rows and columns space nested content independently. Boxes overlay children in order with two-axis alignment.
 
-- Compositions can restore saved fields and keyed list rows after screen recreation.
+- Compositions keep saved fields with the correct row after reordering or screen recreation, including rows identified by multiple keys.
 
 - Scaffolds keep bar state, pass measured padding to content and place snackbars above the bottom bar.
 
