@@ -13,6 +13,20 @@ until its keys change or the slot leaves composition. Repeated sites match in
 encounter order. Put repeated movable slots inside keyed groups. Keys, inputs
 and observable values use ZX value equality, with identity for objects.
 
+`composeEffect(scope, site, keys, start)` schedules work for `LaunchedEffect`
+and `produceState`. The callback runs after the entire root or measured list
+window renders successfully. It must return a zero-argument cancellation
+function. An empty key array starts work once per mounted slot. The slot
+captures the key array at registration and compares each value as above.
+Skipped groups retain their running effects. Changed keys cancel the old work
+before starting its replacement. Removal and root disposal cancel work once.
+A failed render leaves running effects in place and discards pending starts.
+
+For `produceState`, retain the state cell with `remember` and have the producer
+write to it with `writeState`. The caller owns the asynchronous work and its
+cancellation. Effects reuse the native group and slot lifecycle, including
+keyed moves, and stay out of saved state. See `tests/effect.ts`.
+
 `composeKeyed(scope, site, keys, render)` retains content by an ordered tuple
 of keys. Each component follows ZX equality. Equal tuples at the same site
 match in encounter order. The tuple is captured at the call, so later edits

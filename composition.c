@@ -197,6 +197,34 @@ static void unsubscribe(zx_value scope) {
   u_set(scope, "reads", zxv_array());
 }
 
+/* Effect slots use a distinct key from remember's null. Match by occurrence
+ * before comparing inputs so changing keys restarts the same slot. */
+static zx_value compose_effect(zx_value scope, zx_value site, zx_value keys,
+                               zx_value start) {
+  if (!zxv_is_array(keys) || !u_is_function(start)) {
+    zxv_throw(zxv_string("Expected effect keys and start callback"));
+  }
+  zx_value slot = claim(scope, site, zxv_boolean(1), 0, 0, 0);
+  if (!zxv_truth(slot)) {
+    slot = zxv_record("site", site, "key", zxv_boolean(1), "group", zxv_boolean(0));
+  }
+  u_push(u_get(scope, "next"), slot);
+  if (!u_is_function(u_get(slot, "cancel")) ||
+      !same_inputs(keys, u_get(slot, "inputs"))) {
+    u_push(u_get(u_get(scope, "pass"), "starts"),
+           zxv_record("slot", slot, "inputs", key_tuple(keys), "start", start));
+  }
+  return zxv_undefined();
+}
+
+static void cancel_effect(zx_value slot) {
+  zx_value cancel = u_get(slot, "cancel");
+  if (u_is_function(cancel)) {
+    u_set(slot, "cancel", zxv_null());
+    zxv_call0(cancel);
+  }
+}
+
 static void dispose_slots(zx_value slots) {
   for (size_t i = u_length(slots); i > 0; --i) {
     zx_value slot = u_at(slots, i - 1);
@@ -206,6 +234,8 @@ static void dispose_slots(zx_value slots) {
     if (zxv_truth(u_get(slot, "group"))) {
       unsubscribe(slot);
       dispose_slots(u_get(slot, "slots"));
+    } else if (zxv_truth(u_get(slot, "key"))) {
+      cancel_effect(slot);
     } else if (u_is_function(u_get(slot, "dispose"))) {
       zxv_call1(u_get(slot, "dispose"), u_get(slot, "value"));
     }
@@ -230,6 +260,48 @@ static zx_value remember(zx_value scope, zx_value site, zx_value keys, zx_value 
   return u_get(slot, "value");
 }
 
+/* A child may finish before a sibling or ancestor throws. Keep unclaimed
+ * slots alive until the whole root (or measured list window) succeeds. */
+static void finish_pass(zx_value root, zx_value pass) {
+  zx_value draws = u_get(pass, "draws"), failure = u_get(pass, "failure");
+  for (size_t i = 0; i < u_length(draws); ++i) {
+    zx_value entry = u_at(draws, i), scope = u_get(entry, "scope");
+    zx_value old = u_get(entry, "old");
+    if (zxv_truth(failure)) {
+      /* Retry even children whose inputs would otherwise skip rendering. */
+      u_set(scope, "dirty", zxv_boolean(1));
+      for (size_t j = 0; j < u_length(old); ++j) {
+        if (zxv_truth(u_at(old, j))) {
+          u_push(u_get(scope, "slots"), u_at(old, j));
+        }
+      }
+    } else {
+      dispose_slots(old);
+    }
+  }
+  if (zxv_truth(failure)) {
+    zxv_throw(u_at(failure, 1));
+  }
+  zx_value starts = u_get(pass, "starts");
+  for (size_t i = 0; i < u_length(starts); ++i) {
+    zx_value entry = u_at(starts, i), slot = u_get(entry, "slot");
+    cancel_effect(slot);
+    if (zxv_truth(u_get(root, "disposed"))) {
+      return;
+    }
+    zx_value cancel = zxv_call0(u_get(entry, "start"));
+    if (!u_is_function(cancel)) {
+      zxv_throw(zxv_string("Effect start must return a cancellation callback"));
+    }
+    u_set(slot, "inputs", u_get(entry, "inputs"));
+    u_set(slot, "cancel", cancel);
+    if (zxv_truth(u_get(root, "disposed"))) {
+      cancel_effect(slot);
+      return;
+    }
+  }
+}
+
 static zx_value invoke_render(zx_value scope, zx_value args) {
   (void)args;
   return zxv_call1(u_get(scope, "render"), scope);
@@ -242,6 +314,10 @@ static zx_value draw(zx_value scope, zx_value render) {
   if (!zxv_truth(u_get(scope, "dirty"))) {
     return u_get(scope, "view");
   }
+  int boundary = !zxv_truth(u_get(scope, "group"));
+  zx_value pass = boundary ? zxv_record("draws", zxv_array(), "starts", zxv_array())
+                           : u_get(u_get(scope, "parent"), "pass");
+  u_set(scope, "pass", pass);
   unsubscribe(scope);
   u_set(scope, "dirty", zxv_boolean(0));
   u_set(scope, "active", zxv_boolean(1));
@@ -256,12 +332,18 @@ static zx_value draw(zx_value scope, zx_value render) {
   zx_value old = u_get(scope, "slots");
   u_set(scope, "slots", u_get(scope, "next"));
   u_set(scope, "next", zxv_null());
-  dispose_slots(old);
+  u_set(scope, "pass", zxv_null());
+  u_push(u_get(pass, "draws"), zxv_record("scope", scope, "old", old));
   if (!zxv_truth(u_at(result, 0))) {
-    u_set(scope, "dirty", zxv_boolean(1));
+    u_set(pass, "failure", result);
+  } else {
+    u_set(scope, "view", u_at(result, 1));
+  }
+  if (boundary) {
+    finish_pass(scope, pass);
+  } else if (!zxv_truth(u_at(result, 0))) {
     zxv_throw(u_at(result, 1));
   }
-  u_set(scope, "view", u_at(result, 1));
   return u_at(result, 1);
 }
 
@@ -1424,6 +1506,9 @@ static void zx_module_init(void) {
       "composeGroup<T>(scope:Scope,site:string|number,key:unknown,inputs:unknown[],"
       "render:(child:Scope)=>T):T;\n"
       "export declare function "
+      "composeEffect(scope:Scope,site:string|number,keys:unknown[],"
+      "start:()=>()=>void):void;\n"
+      "export declare function "
       "remember<T>(scope:Scope,site:string|number,keys:unknown[],init:()=>T,dispose?:("
       "value:T)=>void):T;\n"
       "export declare function saveComposition(root:Composition):unknown[];\n"
@@ -1451,6 +1536,7 @@ static void zx_module_init(void) {
   zxv_export("disposeComposition", zxv_callback(dispose_composition));
   zxv_export("composeKeyed", zxv_callback(compose_keyed));
   zxv_export("composeGroup", zxv_callback(compose_group));
+  zxv_export("composeEffect", zxv_callback(compose_effect));
   zxv_export("remember", zxv_callback(remember));
   zxv_export("saveComposition", zxv_callback(save_scope));
   zxv_export("restoreComposition", zxv_callback(restore_scope));

@@ -172,6 +172,12 @@ export declare const remember: <T>(
   arg3: () => T,
   arg4?: (arg0: T) => void
 ) => T;
+export declare function composeEffect(
+  arg0: Scope,
+  arg1: string | number,
+  arg2: unknown[],
+  arg3: () => () => void
+): void;
 export declare const composeGroup: <T>(
   arg0: Scope,
   arg1: string | number,
