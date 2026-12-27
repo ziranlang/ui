@@ -882,6 +882,32 @@ static size_t alignment_index(zx_value alignment, size_t initial) {
   return initial;
 }
 
+static zx_value canvas_initial(zx_value, zx_value);
+static zx_value canvas_resize(zx_value, zx_value);
+
+/* Compose's linear gradient runs between opposite corners of the box. The CSS
+ * corner keywords use another axis unless the box is square, so convert the
+ * measured diagonal to an angle. Its CSS length is then exactly the diagonal. */
+static void corner_gradient(zx_value scope, zx_value site, zx_value node,
+                            zx_value options) {
+  zx_value stops = u_get(options, "cornerGradient");
+  if (u_is_undefined(stops)) {
+    return;
+  }
+  zx_value state = remember(scope, u_suffix(site, "/gradient"), zxv_array(),
+                            zxv_bind(canvas_initial, zxv_null()), zxv_undefined());
+  zx_value size = read_state(scope, state);
+  double angle = 135;
+  if (u_is_object(size) && u_num(size, "width") > 0 && u_num(size, "height") > 0) {
+    angle = atan2(u_num(size, "width"), -u_num(size, "height")) * 180 / acos(-1);
+  }
+  zx_value style =
+      u_suffix(u_get(u_get(node, "props"), "style"), ";background:linear-gradient(");
+  style = zxv_concat(u_number_suffix(style, angle, "deg,"), stops);
+  u_attr(node, "style", u_suffix(style, ")"));
+  u_attr(node, "onLayout", zxv_bind(canvas_resize, state));
+}
+
 static zx_value emit_box(zx_value scope, zx_value site, zx_value options) {
   check_active(scope);
   const char *positions[] = {"start", "center", "end"};
@@ -904,6 +930,7 @@ static zx_value emit_box(zx_value scope, zx_value site, zx_value options) {
     box_items(items, layout_slot(scope, site, zxv_string("box"), content, receiver));
   }
   zx_value node = u_element(zxv_string("div"), zxv_record("style", style), items);
+  corner_gradient(scope, site, node, options);
   control_semantics(node, options);
   emit_node(scope, node);
   return zxv_undefined();
@@ -1069,6 +1096,7 @@ static zx_value emit_linear(zx_value scope, zx_value site, zx_value axis,
   zx_value children = layout_slot(scope, site, axis, content, receiver);
   zx_value node = u_node("div", "", children);
   u_attr(node, "style", style);
+  corner_gradient(scope, site, node, options);
   node = scroll_viewport(scope, site, options, node);
   control_semantics(node, options);
   emit_node(scope, node);
@@ -1568,9 +1596,91 @@ static zx_value canvas_resize(zx_value state, zx_value args) {
                                        zxv_number(fmax(width, height))));
 }
 
-static zx_value canvas_shape(zx_value op, zx_value size) {
-  zx_value kind = u_get(op, "kind"),
-           paint = material_color(zxv_string(""), u_get(op, "color"));
+/* Premultiplied interpolation, as the renderer and Android's shaders use. */
+static zx_value gradient_color(zx_value colors, double at) {
+  size_t last = u_length(colors) - 1;
+  double place = fmin(fmax(at, 0), 1) * (double)last;
+  size_t i = (size_t)fmin(floor(place), (double)last - 1);
+  double t = place - (double)i, sum[4] = {0};
+  for (size_t k = 0; k < 2; k++) {
+    uint32_t color = (uint32_t)zxv_as_number(u_at(colors, i + k));
+    double weight = k ? t : 1 - t, alpha = color >> 24;
+    sum[3] += weight * alpha;
+    for (int c = 0; c < 3; c++) {
+      sum[c] += weight * alpha * ((color >> (16 - 8 * c)) & 255);
+    }
+  }
+  uint32_t mixed = (uint32_t)lround(sum[3]) << 24;
+  for (int c = 0; c < 3 && sum[3] > 0; c++) {
+    mixed |= (uint32_t)lround(sum[c] / sum[3]) << (16 - 8 * c);
+  }
+  return material_color(zxv_string(""), zxv_number(mixed));
+}
+
+static double brush_number(zx_value value, double initial) {
+  double number = u_is_undefined(value) ? initial : zxv_as_number(value);
+  if (!isfinite(number)) {
+    zxv_throw(zxv_string("Invalid gradient dimension"));
+  }
+  return number;
+}
+
+/* Fill a circle with a CSS gradient layer. The box has whole edges around the
+ * circle, while the gradient keeps its exact center and radius. One pixel of
+ * falloff smooths the rim. Compose does not clip drawing to the canvas. */
+static zx_value canvas_gradient(zx_value op, zx_value size) {
+  zx_value brush = u_get(op, "color"), colors = u_get(brush, "colors"),
+           center = u_get(op, "center"), origin = u_get(brush, "center");
+  if (!u_is(u_get(op, "kind"), "circle") || !u_is_undefined(u_get(op, "style"))) {
+    zxv_throw(zxv_string("Canvas brushes support filled circles"));
+  }
+  size_t count = zxv_is_array(colors) ? u_length(colors) : 0;
+  if (count < 2) {
+    zxv_throw(zxv_string("A gradient requires at least two colors"));
+  }
+  double middle_x = u_num(size, "width") / 2, middle_y = u_num(size, "height") / 2,
+         half = u_num(size, "minDimension") / 2;
+  double x = u_is_object(center) ? u_num(center, "x") : middle_x,
+         y = u_is_object(center) ? u_num(center, "y") : middle_y;
+  if (x != (u_is_object(origin) ? u_num(origin, "x") : middle_x) ||
+      y != (u_is_object(origin) ? u_num(origin, "y") : middle_y)) {
+    zxv_throw(zxv_string("Canvas brushes require the center of the circle"));
+  }
+  double radius = brush_number(u_get(op, "radius"), half),
+         extent = brush_number(u_get(brush, "radius"), half);
+  if (radius <= 0) {
+    return zxv_undefined();
+  }
+  if (extent <= 0) {
+    zxv_throw(zxv_string("A gradient radius must be positive"));
+  }
+  double rim = fmax(radius - 0.5, 0), left = floor(x - radius) - 1,
+         top = floor(y - radius) - 1;
+  zx_value style = u_number_suffix(zxv_string("position:absolute;left:"), left, "px;");
+  style = u_number_suffix(u_suffix(style, "top:"), top, "px;");
+  style =
+      u_number_suffix(u_suffix(style, "width:"), ceil(x + radius) + 1 - left, "px;");
+  style =
+      u_number_suffix(u_suffix(style, "height:"), ceil(y + radius) + 1 - top, "px;");
+  style = u_number_suffix(u_suffix(style, "background:radial-gradient(circle "),
+                          radius + 1, "px at ");
+  style = u_number_suffix(u_number_suffix(style, x - left, "px "), y - top, "px");
+  for (size_t i = 0; i < count; i++) {
+    double at = extent * (double)i / (double)(count - 1);
+    if (at < rim) {
+      style = material_color(u_suffix(style, ","), u_at(colors, i));
+      style = u_number_suffix(u_suffix(style, " "), at, "px");
+    }
+  }
+  style = zxv_concat(u_suffix(style, ","), gradient_color(colors, rim / extent));
+  style = u_number_suffix(u_suffix(style, " "), rim, "px,transparent ");
+  zx_value node = u_node("div", "", zxv_undefined());
+  u_attr(node, "style", u_number_suffix(style, radius + 0.5, "px)"));
+  return node;
+}
+
+static zx_value canvas_shape(zx_value op, zx_value size, zx_value paint) {
+  zx_value kind = u_get(op, "kind");
   if (!u_is(kind, "line") && !u_is(kind, "circle") && !u_is(kind, "rect")) {
     zxv_throw(zxv_string("Unknown canvas command"));
   }
@@ -1693,6 +1803,16 @@ static zx_value canvas_pointer(zx_value capture, zx_value args) {
   return zxv_boolean(0);
 }
 
+static void canvas_layer(zx_value children, zx_value size, zx_value shapes) {
+  zx_value bounds =
+      u_number_suffix(u_number_suffix(zxv_string("0 0 "), u_num(size, "width"), " "),
+                      u_num(size, "height"), "");
+  zx_value props = zxv_record("viewBox", bounds, "width", u_get(size, "width"),
+                              "height", u_get(size, "height"), "style",
+                              zxv_string("position:absolute;top:0;left:0"));
+  u_push(children, u_element(zxv_string("svg"), props, shapes));
+}
+
 static zx_value emit_canvas(zx_value scope, zx_value site, zx_value options) {
   zx_value state = remember(scope, site, zxv_array(),
                             zxv_bind(canvas_initial, zxv_null()), zxv_undefined());
@@ -1704,16 +1824,25 @@ static zx_value emit_canvas(zx_value scope, zx_value site, zx_value options) {
     zxv_call1(u_get(options, "onDraw"),
               zxv_record("size", size, "center", center, "commands", commands));
     zx_value shapes = zxv_array();
+    /* Later commands paint over earlier ones, across both kinds of layer. */
     for (size_t i = 0; i < u_length(commands); i++) {
-      u_push(shapes, canvas_shape(u_at(commands, i), size));
+      zx_value op = u_at(commands, i), color = u_get(op, "color");
+      if (!u_is_object(color)) {
+        u_push(shapes, canvas_shape(op, size, material_color(zxv_string(""), color)));
+        continue;
+      }
+      zx_value circle = canvas_gradient(op, size);
+      if (!u_is_undefined(circle)) {
+        if (u_length(shapes)) {
+          canvas_layer(children, size, shapes);
+          shapes = zxv_array();
+        }
+        u_push(children, circle);
+      }
     }
-    zx_value bounds =
-        u_number_suffix(u_number_suffix(zxv_string("0 0 "), u_num(size, "width"), " "),
-                        u_num(size, "height"), "");
-    zx_value props = zxv_record("viewBox", bounds, "width", u_get(size, "width"),
-                                "height", u_get(size, "height"), "style",
-                                zxv_string("position:absolute;top:0;left:0"));
-    u_push(children, u_element(zxv_string("svg"), props, shapes));
+    if (u_length(shapes) || !u_length(children)) {
+      canvas_layer(children, size, shapes);
+    }
   }
   zx_value surface = u_element(
       zxv_string("div"),
@@ -2372,7 +2501,7 @@ static void zx_module_init(void) {
       "export interface BoxScope {readonly __boxScope: unique symbol}\n"
       "export interface BoxOptions "
       "{activate?:()=>void;semanticChecked?:boolean;semanticSelected?:boolean;"
-      "afterSemantics?:string;"
+      "afterSemantics?:string;cornerGradient?:string;"
       "description?:string;"
       "stateDescription?:string;liveRegion?:string;modifier?:string;contentAlignment?:"
       "string;"
@@ -2381,7 +2510,7 @@ static void zx_module_init(void) {
       "emitBox(scope:Scope,site:string,options:BoxOptions):void;\n"
       "export interface LinearOptions "
       "{activate?:()=>void;semanticChecked?:boolean;semanticSelected?:boolean;"
-      "afterSemantics?:string;scroll?:{"
+      "afterSemantics?:string;cornerGradient?:string;scroll?:{"
       "state:State<number>;horizontal:boolean;outer:string;inner:string;move:"
       "(id:string,x:"
       "number|null,y:number|null)=>boolean};description?:string;"
@@ -2407,7 +2536,8 @@ static void zx_module_init(void) {
       "indicatorColor?:number;unselectedIconColor?:number;unselectedTextColor?:number;"
       "disabledIconColor?:number;disabledTextColor?:number;}\n"
       "export interface MaterialOptions "
-      "{painter?:{readonly __ziranResource:number};alignment?:string;contentScale?:string;"
+      "{painter?:{readonly "
+      "__ziranResource:number};alignment?:string;contentScale?:string;"
       "imageVector?:string[];contentDescription?:string|null;tint?:number;"
       "modifier?:string;thickness?:number;onDraw?:(draw:any)=>void;colorScheme?:any;"
       "pointerKeys?:any[];tap?:(size:any,point:any)=>void;horizontalDrag?:(size:any,"
