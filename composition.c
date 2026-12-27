@@ -911,10 +911,14 @@ static zx_value material_color(zx_value style, zx_value value) {
   return u_number_suffix(style, (color >> 24) / 255.0, ")");
 }
 
-static zx_value button_dimension(zx_value style, zx_value length) {
+static zx_value material_color_string(zx_value color) {
+  return material_color(zxv_string(""), color);
+}
+
+static zx_value material_dimension(zx_value style, zx_value length) {
   if (!zxv_is_number(length) || !isfinite(zxv_as_number(length)) ||
       zxv_as_number(length) < 0) {
-    zxv_throw(zxv_string("Invalid button dimension"));
+    zxv_throw(zxv_string("Invalid Material dimension"));
   }
   return u_number_suffix(style, zxv_as_number(length), "px");
 }
@@ -1395,9 +1399,74 @@ static zx_value emit_canvas(zx_value scope, zx_value site, zx_value options) {
   return zxv_undefined();
 }
 
+/* Each path retains its own nonzero fill. Merging paths would erase overlapping
+ * contours of separate shapes. All supported Material vectors use a 24-unit box. */
+static zx_value emit_icon(zx_value scope, zx_value options) {
+  zx_value paths = u_get(options, "imageVector"),
+           description = u_get(options, "contentDescription"),
+           tint = u_get(options, "tint");
+  if (!zxv_is_array(paths) || !u_length(paths) ||
+      (!u_is_null(description) && !zxv_is_string(description))) {
+    zxv_throw(zxv_string("Icon requires vector paths and a nullable description"));
+  }
+  zx_value paint =
+      u_is_undefined(tint) ? zxv_string("currentColor") : material_color_string(tint);
+  zx_value children = zxv_array();
+  for (size_t i = 0; i < u_length(paths); i++) {
+    zx_value data = u_at(paths, i);
+    if (!zxv_is_string(data)) {
+      zxv_throw(zxv_string("Expected vector path data"));
+    }
+    zx_value path = u_node("path", "", zxv_undefined());
+    u_attr(path, "d", data);
+    u_attr(path, "fill", paint);
+    u_push(children, path);
+  }
+  zx_value props = zxv_record(
+      "viewBox", zxv_string("0 0 24 24"), "style",
+      layout_modifier(zxv_string("width:24px;height:24px;flex-shrink:0"), options));
+  zx_value icon = u_element(zxv_string("svg"), props, children);
+  if (zxv_is_string(description)) {
+    u_attr(icon, "role", zxv_string("img"));
+    u_attr(icon, "aria-label", description);
+  } else if (!zxv_is_string(u_get(options, "description"))) {
+    u_attr(icon, "aria-hidden", zxv_string("true"));
+  }
+  control_semantics(icon, options);
+  emit_node(scope, icon);
+  return zxv_undefined();
+}
+
 static zx_value emit_material(zx_value scope, zx_value site, zx_value variant,
                               zx_value options) {
   check_active(scope);
+  if (u_is(variant, "icon")) {
+    return emit_icon(scope, options);
+  }
+  if (u_is(variant, "divider")) {
+    zx_value thickness = u_get(options, "thickness"), color = u_get(options, "color");
+    if (u_is_undefined(color)) {
+      color = material_role(scope, "outlineVariant");
+    }
+    if (u_is_undefined(thickness)) {
+      thickness = zxv_number(1);
+    }
+    zx_value style =
+        material_dimension(zxv_string("width:100%;flex-shrink:0;height:"), thickness);
+    style = u_suffix(style, ";background:");
+    style = u_is_undefined(color)
+                ? u_suffix(style, "var(--md-sys-color-outline-variant,#cac4d0)")
+                : material_color(style, color);
+    zx_value line = u_node("div", "ziran-divider-line", zxv_undefined());
+    u_attr(line, "style", style);
+    zx_value node = u_node("div", "ziran-divider", line);
+    u_attr(node, "style",
+           layout_modifier(zxv_string("width:100%;box-sizing:border-box"), options));
+    u_attr(node, "role", zxv_string("separator"));
+    control_semantics(node, options);
+    emit_node(scope, node);
+    return zxv_undefined();
+  }
   if (u_is(variant, "text")) {
     return emit_text(scope, options);
   }
@@ -1462,7 +1531,7 @@ static zx_value emit_material(zx_value scope, zx_value site, zx_value variant,
     }
   }
   if (!u_is_undefined(shape)) {
-    style = button_dimension(u_suffix(style, ";border-radius:"), shape);
+    style = material_dimension(u_suffix(style, ";border-radius:"), shape);
   }
   zx_value body = zxv_array();
   if (list) {
@@ -1502,7 +1571,8 @@ static zx_value emit_button(zx_value scope, zx_value site, zx_value variant,
   check_active(scope);
   int text = u_is(variant, "text"), outlined = u_is(variant, "outlined");
   int filled = u_is(variant, "filled"), tonal = u_is(variant, "tonal");
-  if (!text && !outlined && !filled && !tonal) {
+  int icon = u_is(variant, "icon");
+  if (!icon && !text && !outlined && !filled && !tonal) {
     zxv_throw(zxv_string("Unknown Material button variant"));
   }
   zx_value action = u_get(options, "onClick"), content = u_get(options, "content");
@@ -1529,28 +1599,32 @@ static zx_value emit_button(zx_value scope, zx_value site, zx_value variant,
   if (enabled && u_is_undefined(background) && (filled || tonal)) {
     background = material_role(scope, filled ? "primary" : "secondaryContainer");
   }
-  if (enabled && u_is_undefined(foreground)) {
+  if (!icon && enabled && u_is_undefined(foreground)) {
     foreground = material_role(scope, filled  ? "onPrimary"
                                       : tonal ? "onSecondaryContainer"
                                               : "primary");
   }
   zx_value style =
-      zxv_string("display:flex;align-items:center;justify-content:center;min-"
-                 "height:40px;min-width:58px;font-size:14px;font-weight:500");
+      zxv_string(icon ? "display:flex;align-items:center;justify-content:center;width:"
+                        "48px;height:48px;box-sizing:border-box"
+                      : "display:flex;align-items:center;justify-content:center;min-"
+                        "height:40px;min-width:58px;font-size:14px;font-weight:500");
   style =
       u_suffix(style, outlined ? ";border:1px solid var(--md-sys-color-outline,#79747e)"
                                : ";border:none");
   zx_value shape = u_get(options, "shape"), padding = u_get(options, "contentPadding");
   style = u_suffix(style, ";border-radius:");
-  style =
-      u_is_undefined(shape) ? u_suffix(style, "999px") : button_dimension(style, shape);
+  style = u_is_undefined(shape) ? u_suffix(style, "999px")
+                                : material_dimension(style, shape);
   style = u_suffix(style, ";padding:");
-  style = u_is_undefined(padding) ? u_suffix(style, text ? "10px 12px" : "10px 24px")
-                                  : button_dimension(style, padding);
+  style = u_is_undefined(padding) ? u_suffix(style, icon   ? "0"
+                                                    : text ? "10px 12px"
+                                                           : "10px 24px")
+                                  : material_dimension(style, padding);
   style = u_suffix(style, ";background:");
   if (!u_is_undefined(background)) {
     style = material_color(style, background);
-  } else if (text || outlined) {
+  } else if (text || outlined || icon) {
     style = u_suffix(style, "transparent");
   } else if (!enabled) {
     style = u_suffix(style, "rgba(29,27,32,0.12)");
@@ -1561,6 +1635,8 @@ static zx_value emit_button(zx_value scope, zx_value site, zx_value variant,
   style = u_suffix(style, ";color:");
   if (!u_is_undefined(foreground)) {
     style = material_color(style, foreground);
+  } else if (icon) {
+    style = u_suffix(style, enabled ? "inherit" : "inherit;opacity:0.38");
   } else if (!enabled) {
     style = u_suffix(style, "rgba(29,27,32,0.38)");
   } else if (tonal) {
@@ -1891,7 +1967,9 @@ static void zx_module_init(void) {
       "indicatorColor?:number;unselectedIconColor?:number;unselectedTextColor?:number;"
       "disabledIconColor?:number;disabledTextColor?:number;}\n"
       "export interface MaterialOptions "
-      "{modifier?:string;onDraw?:(draw:any)=>void;colorScheme?:any;shapes?:any;"
+      "{imageVector?:string[];contentDescription?:string|null;tint?:number;"
+      "modifier?:string;thickness?:number;onDraw?:(draw:any)=>void;colorScheme?:any;"
+      "shapes?:any;"
       "typography?:any;shape?:number;"
       "text?:string;style?:any;fontSize?:number;lineHeight?:number;fontWeight?:number;"
       "letterSpacing?:number;overflow?:string;textAlign?:string;softWrap?:boolean;"
@@ -1912,6 +1990,7 @@ static void zx_module_init(void) {
       "export declare function "
       "emitMaterial(scope:Scope,site:string,variant:string,options:MaterialOptions):"
       "void;\n"
+      "export declare function materialColor(color:number):string;\n"
       "export declare function materialValue(scope:Scope,name:string):any;\n"
       "export interface ButtonColors "
       "{containerColor?:number;contentColor?:number;disabledContainerColor?:number;"
@@ -1989,6 +2068,7 @@ static void zx_module_init(void) {
   zxv_export("emitFlowRow", zxv_callback(emit_flow_row));
   zxv_export("emitOutlinedField", zxv_callback(emit_outlined_field));
   zxv_export("emitMaterial", zxv_callback(emit_material));
+  zxv_export("materialColor", zxv_callback(material_color_string));
   zxv_export("materialValue", zxv_callback(material_value));
   zxv_export("emitButton", zxv_callback(emit_button));
   zxv_export("emitAlertDialog", zxv_callback(emit_alert_dialog));

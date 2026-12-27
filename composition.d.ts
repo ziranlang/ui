@@ -78,7 +78,11 @@ export interface ButtonColors {
 }
 
 export interface MaterialOptions {
+  imageVector?: string[];
+  contentDescription?: string | null;
+  tint?: number;
   modifier?: string;
+  thickness?: number;
   onDraw?: (arg0: any) => void;
   colorScheme?: any;
   shapes?: any;
@@ -290,6 +294,8 @@ export declare function emitButton(
 ): void;
 
 export declare function materialValue(arg0: Scope, arg1: string): any;
+
+export declare function materialColor(arg0: number): string;
 
 export declare function emitMaterial(
   arg0: Scope,

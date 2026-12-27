@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 - Compose draws measured charts, styled text, navigation, filter chips, switches and sliders. Box overlays stay within their parent.
-- Layouts and controls accept accessibility labels and live regions.
+- Compose supports vector icons, icon buttons, horizontal dividers, colored chart bars and accessible labels.
 - Compose effects start after successful rendering and cancel on key changes or removal.
 - Material surfaces, cards and list items inherit scoped colors and shapes.
 - FlowRow wraps items to fit the available width and spaces each line independently.

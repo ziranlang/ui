@@ -149,13 +149,14 @@ See `tests/alert-dialog.tsx` for a runnable example.
 ## Material buttons
 
 `emitButton(scope, site, variant, options)` renders a native button. The
-`text`, `outlined`, `filled` and `tonal` variants accept a deferred `onClick`
-and composable row `content`. Setting `enabled` to false removes the click
+`text`, `outlined`, `filled`, `tonal` and `icon` variants accept a deferred
+`onClick` and composable `content`. Setting `enabled` to false removes the click
 handler and disables keyboard activation. `colors` accepts unsigned sRGB
 ARGB values for the container and content in enabled and disabled states.
 `shape` is a uniform corner radius and `contentPadding` is a uniform inset
 in resolved layout units. Run `../../ziran run tests/buttons.ts` to check
-activation, state retention, sizing and color selection.
+activation, state retention, sizing and color selection. The `icon` variant
+uses a 48-unit square touch target and inherits its foreground color.
 
 `emitOutlinedField` uses the native input or multiline editor. Display masking
 is controlled by `visualTransformation`, independently of the keyboard hint.
@@ -166,7 +167,9 @@ in their own group. Run `../../ziran run tests/outlined-field.ts`.
 ## Scoped Material content
 
 `emitMaterial(scope, site, variant, options)` supports `theme`, `surface`,
-`card`, `list-item`, `text`, `navigation`, `destination`, `filter`, `slider`, `switch` and `canvas`. A theme adds no layout node. `materialValue` reads
+`card`, `list-item`, `text`, `icon`, `divider`, `navigation`, `destination`,
+`filter`, `slider`, `switch` and `canvas`. A theme adds no layout node.
+`materialValue` reads
 `colorScheme`, `shapes` or `typography` from the nearest group that supplies
 that property, returning `undefined` when no provider supplies it. Pass new
 objects to change a theme. Nested groups retain remembered state.
@@ -182,6 +185,15 @@ and filter labels compose separately from activation callbacks. Sliders send
 input during motion and commit on change. Their step count excludes both ends.
 Switches deliver a boolean. Both controls keep a remembered identity and omit
 input handlers while disabled.
+
+An `icon` renders an array of SVG path strings on a 24-unit square. Set `tint`
+to an ARGB color or omit it to inherit the foreground. A null
+`contentDescription` hides decorative paths from accessibility services.
+
+A horizontal `divider` uses the theme’s `outlineVariant` color and a default
+thickness of one logical unit. Its outer container applies the modifier so
+padding leaves the line thickness unchanged. `materialColor` converts a packed
+unsigned ARGB value to an RGBA string for use in layout modifiers.
 
 A `canvas` measures its content after padding. The `onDraw` callback receives
 `size`, `center` and a fresh `commands` array. Append ordered `line`, `rect`
