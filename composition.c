@@ -732,6 +732,10 @@ static zx_value layout_modifier(zx_value style, zx_value options) {
     }
     style = zxv_concat(u_suffix(style, ";"), modifier);
   }
+  zx_value trailing = u_get(options, "afterSemantics");
+  if (zxv_is_string(trailing) && zxv_length(trailing)) {
+    style = zxv_concat(u_suffix(style, ";"), trailing);
+  }
   return style;
 }
 
@@ -1116,6 +1120,21 @@ static void control_semantics(zx_value node, zx_value options) {
   }
   if (zxv_is_string(live)) {
     u_attr(node, "aria-live", live);
+  }
+  zx_value action = u_get(options, "activate"),
+           selected = u_get(options, "semanticSelected");
+  if (u_is_function(action)) {
+    u_attr(node, "role", zxv_string("button"));
+    u_attr(node, "tabIndex", zxv_number(0));
+    u_attr(node, "onClick", action);
+  }
+  if (!u_is_undefined(selected)) {
+    zx_value flag = zxv_string(zxv_truth(selected) ? "true" : "false");
+    if (u_is_function(action)) {
+      u_attr(node, "aria-pressed", flag);
+    } else {
+      u_attr(node, "aria-selected", flag);
+    }
   }
 }
 
@@ -2066,13 +2085,15 @@ static void zx_module_init(void) {
       "\n"
       "export interface BoxScope {readonly __boxScope: unique symbol}\n"
       "export interface BoxOptions "
-      "{description?:string;liveRegion?:string;modifier?:string;contentAlignment?:"
+      "{activate?:()=>void;semanticSelected?:boolean;afterSemantics?:string;"
+      "description?:string;liveRegion?:string;modifier?:string;contentAlignment?:"
       "string;"
       "content?:(scope:Scope,receiver:BoxScope)=>any;}\n"
       "export declare function "
       "emitBox(scope:Scope,site:string,options:BoxOptions):void;\n"
       "export interface LinearOptions "
-      "{scroll?:{state:State<number>;horizontal:boolean;outer:string;inner:string;move:"
+      "{activate?:()=>void;semanticSelected?:boolean;afterSemantics?:string;scroll?:{"
+      "state:State<number>;horizontal:boolean;outer:string;inner:string;move:"
       "(id:string,x:"
       "number|null,y:number|null)=>boolean};description?:string;liveRegion?:string;"
       "modifier?:string;verticalArrangement?:"

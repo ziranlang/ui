@@ -184,6 +184,9 @@ export interface FlowRowScope {
 }
 
 export interface LinearOptions {
+  activate?: () => void;
+  semanticSelected?: boolean;
+  afterSemantics?: string;
   scroll?: {
     state: State<number>;
     horizontal: boolean;
@@ -202,6 +205,9 @@ export interface LinearOptions {
 }
 
 export interface BoxOptions {
+  activate?: () => void;
+  semanticSelected?: boolean;
+  afterSemantics?: string;
   description?: string;
   liveRegion?: string;
   modifier?: string;

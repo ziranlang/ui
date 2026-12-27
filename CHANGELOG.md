@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Compose rows and columns retain independent scroll positions and keep content padding inside the scrolling area.
+- Clickable Compose rows, columns and boxes expose accessible labels and selection state.
 - Each Compose screen keeps its own host context across redraws.
 - Compose draws measured charts, styled text, navigation, filter chips, switches and sliders. Box overlays stay within their parent.
 - Compose supports vector icons, icon buttons, horizontal dividers, colored chart bars and accessible labels.
