@@ -85,6 +85,9 @@ export interface MaterialOptions {
   thickness?: number;
   onDraw?: (arg0: any) => void;
   colorScheme?: any;
+  pointerKeys?: any[];
+  tap?: (arg0: any, arg1: any) => void;
+  horizontalDrag?: (arg0: any, arg1: any) => void;
   shapes?: any;
   typography?: any;
   shape?: number;

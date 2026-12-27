@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Compose charts accept taps and horizontal drags while allowing vertical scrolling.
 - Compose rows and columns retain independent scroll positions and keep content padding inside the scrolling area.
 - Clickable Compose rows, columns and boxes expose accessible labels and selection state.
 - Each Compose screen keeps its own host context across redraws.

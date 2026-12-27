@@ -1572,6 +1572,73 @@ static zx_value canvas_shape(zx_value op, zx_value size) {
   return node;
 }
 
+/* A pointer sequence belongs to its input keys, even across chart redraws. */
+static zx_value canvas_pointer_init(zx_value unused, zx_value args) {
+  (void)unused;
+  (void)args;
+  return zxv_object();
+}
+
+static zx_value canvas_pointer_dispose(zx_value unused, zx_value args) {
+  (void)unused;
+  u_set(u_at(args, 0), "closed", zxv_boolean(1));
+  return zxv_undefined();
+}
+
+static zx_value canvas_pointer(zx_value capture, zx_value args) {
+  zx_value gesture = u_get(capture, "gesture"), phase = u_get(capture, "phase");
+  if (zxv_truth(u_get(gesture, "closed"))) {
+    return zxv_boolean(0);
+  }
+  if (u_is(phase, "cancel")) {
+    u_set(gesture, "down", zxv_boolean(0));
+    return zxv_boolean(0);
+  }
+  zx_value event = u_at(args, 0),
+           size = read_state(zxv_null(), u_get(capture, "state"));
+  if (!u_is_object(size) || u_num(size, "width") <= 0 || u_num(size, "height") <= 0) {
+    return zxv_boolean(0);
+  }
+  double x = u_num(event, "offsetX"), y = u_num(event, "offsetY");
+  if (u_is(phase, "down")) {
+    u_set(gesture, "down", zxv_boolean(1));
+    u_set(gesture, "dragging", zxv_boolean(0));
+    u_set(gesture, "x", zxv_number(x));
+    u_set(gesture, "y", zxv_number(y));
+    return zxv_boolean(0);
+  }
+  if (!zxv_truth(u_get(gesture, "down"))) {
+    return zxv_boolean(0);
+  }
+  zx_value options = u_get(capture, "options"), drag = u_get(options, "horizontalDrag"),
+           tap = u_get(options, "tap");
+  double dx = x - u_num(gesture, "x"), dy = y - u_num(gesture, "y");
+  int dragging = zxv_truth(u_get(gesture, "dragging")), up = u_is(phase, "up");
+  if (up) {
+    u_set(gesture, "down", zxv_boolean(0));
+  }
+  if (!dragging && (fabs(dx) > 8 || fabs(dy) > 8)) {
+    if (!u_is_function(drag) || fabs(dx) <= fabs(dy) || up) {
+      u_set(gesture, "down", zxv_boolean(0));
+      return zxv_boolean(0);
+    }
+    dragging = 1;
+    u_set(gesture, "dragging", zxv_boolean(1));
+    dx -= copysign(8, dx);
+  }
+  zx_value point = zxv_record("x", zxv_number(x), "y", zxv_number(y));
+  if (dragging && !up && dx != 0) {
+    u_set(gesture, "x", zxv_number(x));
+    zxv_call2(drag, size, zxv_record("position", point, "delta", zxv_number(dx)));
+    return zxv_boolean(1);
+  } else if (up && !dragging && u_is_function(tap) && x >= 0 && y >= 0 &&
+             x < u_num(size, "width") && y < u_num(size, "height")) {
+    zxv_call2(tap, size, point);
+    return zxv_boolean(1);
+  }
+  return zxv_boolean(0);
+}
+
 static zx_value emit_canvas(zx_value scope, zx_value site, zx_value options) {
   zx_value state = remember(scope, site, zxv_array(),
                             zxv_bind(canvas_initial, zxv_null()), zxv_undefined());
@@ -1599,6 +1666,23 @@ static zx_value emit_canvas(zx_value scope, zx_value site, zx_value options) {
       zxv_record("style", zxv_string("position:relative;width:100%;height:100%"),
                  "onLayout", zxv_bind(canvas_resize, state)),
       children);
+  if (u_is_function(u_get(options, "tap")) ||
+      u_is_function(u_get(options, "horizontalDrag"))) {
+    zx_value keys = u_get(options, "pointerKeys");
+    zx_value gesture = remember(scope, u_suffix(site, "/pointer"),
+                                u_is_undefined(keys) ? zxv_array() : keys,
+                                zxv_bind(canvas_pointer_init, zxv_null()),
+                                zxv_bind(canvas_pointer_dispose, zxv_null()));
+    const char *events[] = {"onPointerDown", "onPointerMove", "onPointerUp",
+                            "onPointerCancel"};
+    const char *phases[] = {"down", "move", "up", "cancel"};
+    u_attr(surface, "pointerYields", zxv_boolean(1));
+    for (int i = 0; i < 4; i++) {
+      zx_value capture = zxv_record("state", state, "gesture", gesture, "options",
+                                    options, "phase", zxv_string(phases[i]));
+      u_attr(surface, events[i], zxv_bind(canvas_pointer, capture));
+    }
+  }
   zx_value node = u_node("div", "ziran-canvas", surface);
   control_semantics(node, options);
   u_attr(node, "style", layout_modifier(zxv_string("box-sizing:border-box"), options));
@@ -2186,6 +2270,8 @@ static void zx_module_init(void) {
       "export interface MaterialOptions "
       "{imageVector?:string[];contentDescription?:string|null;tint?:number;"
       "modifier?:string;thickness?:number;onDraw?:(draw:any)=>void;colorScheme?:any;"
+      "pointerKeys?:any[];tap?:(size:any,point:any)=>void;horizontalDrag?:(size:any,"
+      "change:any)=>void;"
       "shapes?:any;"
       "typography?:any;shape?:number;"
       "text?:string;style?:any;fontSize?:number;lineHeight?:number;fontWeight?:number;"
