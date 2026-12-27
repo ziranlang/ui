@@ -75,6 +75,23 @@ export interface ButtonColors {
   disabledContentColor?: number;
 }
 
+export interface MaterialOptions {
+  modifier?: string;
+  colorScheme?: any;
+  shapes?: any;
+  typography?: any;
+  shape?: number;
+  color?: number;
+  contentColor?: number;
+  colors?: ButtonColors;
+  content?: (arg0: Scope, arg1: any) => any;
+  headlineContent?: (arg0: Scope) => any;
+  supportingContent?: (arg0: Scope) => any;
+  trailingContent?: (arg0: Scope) => any;
+  leadingContent?: (arg0: Scope) => any;
+  overlineContent?: (arg0: Scope) => any;
+}
+
 export interface OutlinedFieldOptions {
   value: string;
   onValueChange: (arg0: string) => void;
@@ -211,6 +228,15 @@ export declare function emitButton(
   arg1: string,
   arg2: string,
   arg3: ButtonOptions
+): void;
+
+export declare function materialValue(arg0: Scope, arg1: string): any;
+
+export declare function emitMaterial(
+  arg0: Scope,
+  arg1: string,
+  arg2: string,
+  arg3: MaterialOptions
 ): void;
 
 export declare function emitOutlinedField(

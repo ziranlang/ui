@@ -831,6 +831,151 @@ static zx_value button_dimension(zx_value style, zx_value length) {
   return u_number_suffix(style, zxv_as_number(length), "px");
 }
 
+/* The theme is scoped to a composition group, never a global. Updating a
+ * provider invalidates retained descendants without discarding their slots. */
+static void invalidate_theme(zx_value scope) {
+  zx_value slots = u_get(scope, "slots");
+  for (size_t i = 0; i < u_length(slots); i++) {
+    zx_value child = u_at(slots, i);
+    if (zxv_truth(child) && zxv_truth(u_get(child, "group"))) {
+      u_set(child, "dirty", zxv_boolean(1));
+      invalidate_theme(child);
+    }
+  }
+}
+
+static zx_value draw_theme(zx_value inputs, zx_value args) {
+  zx_value scope = u_at(args, 0), previous = u_get(scope, "material");
+  if (zxv_is_array(previous) && !same_inputs(previous, inputs)) {
+    invalidate_theme(scope);
+  }
+  u_set(scope, "material", inputs);
+  return zxv_call1(u_at(inputs, 3), scope);
+}
+
+static zx_value material_value(zx_value scope, zx_value name) {
+  check_active(scope);
+  size_t index = u_is(name, "colorScheme")  ? 0
+                 : u_is(name, "shapes")     ? 1
+                 : u_is(name, "typography") ? 2
+                                            : 3;
+  if (index == 3) {
+    zxv_throw(zxv_string("Unknown Material theme property"));
+  }
+  while (zxv_truth(scope)) {
+    zx_value theme = u_get(scope, "material");
+    if (zxv_is_array(theme) && !u_is_undefined(u_at(theme, index))) {
+      return u_at(theme, index);
+    }
+    scope = u_get(scope, "parent");
+  }
+  return zxv_undefined();
+}
+
+static zx_value material_role(zx_value scope, const char *role) {
+  zx_value scheme = material_value(scope, zxv_string("colorScheme"));
+  return u_is_object(scheme) ? zxv_get(scheme, zxv_string(role)) : zxv_undefined();
+}
+
+static void list_content(zx_value scope, zx_value site, zx_value options,
+                         const char *slot, zx_value nodes) {
+  zx_value key = zxv_string(slot), fn = zxv_get(options, key);
+  if (!u_is_function(fn)) {
+    if ((u_is_undefined(fn) || u_is_null(fn)) && strcmp(slot, "headlineContent")) {
+      return;
+    }
+    zxv_throw(zxv_string("Expected composable ListItem slot"));
+  }
+  zx_value body = group_result(scope, site, key, zxv_list(fn), fn, COLLECT);
+  u_push(nodes, u_node("div", slot, body));
+}
+
+static zx_value emit_material(zx_value scope, zx_value site, zx_value variant,
+                              zx_value options) {
+  check_active(scope);
+  int list = u_is(variant, "list-item"), card = u_is(variant, "card"),
+      theme = u_is(variant, "theme");
+  if (!list && !card && !theme && !u_is(variant, "surface")) {
+    zxv_throw(zxv_string("Unknown Material component"));
+  }
+  zx_value fn = u_get(options, "content");
+  if (!list && !u_is_function(fn)) {
+    zxv_throw(zxv_string("Material content required"));
+  }
+  if (theme) {
+    zx_value inputs = zxv_list(u_get(options, "colorScheme"), u_get(options, "shapes"),
+                               u_get(options, "typography"), fn);
+    return group_result(scope, site, variant, inputs, zxv_bind(draw_theme, inputs),
+                        ORDINARY);
+  }
+  zx_value style =
+      zxv_string(list   ? "display:flex;align-items:center;gap:16px;padding:8px "
+                          "16px;min-height:56px;width:100%"
+                 : card ? "display:flex;flex-direction:column;overflow:hidden"
+                        : "display:grid;overflow:hidden");
+  zx_value colors = u_get(options, "colors"), bg = u_get(options, "color"),
+           fg = u_get(options, "contentColor");
+  if (card && u_is_object(colors)) {
+    bg = u_get(colors, "containerColor");
+    fg = u_get(colors, "contentColor");
+  }
+  if (u_is_undefined(bg)) {
+    bg = material_role(scope, card ? "surfaceContainerHighest" : "surface");
+  }
+  if (u_is_undefined(fg)) {
+    fg = material_role(scope, "onSurface");
+  }
+  if (!u_is_undefined(bg)) {
+    style = button_color(u_suffix(style, ";background:"), bg);
+  }
+  if (!u_is_undefined(fg)) {
+    style = button_color(u_suffix(style, ";color:"), fg);
+  }
+  zx_value shape = u_get(options, "shape");
+  if (card && u_is_undefined(shape)) {
+    zx_value shapes = material_value(scope, zxv_string("shapes"));
+    if (u_is_object(shapes)) {
+      shape = u_get(shapes, "medium");
+    }
+    if (u_is_undefined(shape)) {
+      shape = zxv_number(12);
+    }
+  }
+  if (!u_is_undefined(shape)) {
+    style = button_dimension(u_suffix(style, ";border-radius:"), shape);
+  }
+  zx_value body = zxv_array();
+  if (list) {
+    list_content(scope, site, options, "leadingContent", body);
+    zx_value labels = zxv_array();
+    list_content(scope, site, options, "overlineContent", labels);
+    list_content(scope, site, options, "headlineContent", labels);
+    list_content(scope, site, options, "supportingContent", labels);
+    zx_value text =
+        u_element(zxv_string("div"),
+                  zxv_record("className", zxv_string("ziran-list-labels")), labels);
+    u_attr(text, "style",
+           zxv_string("display:flex;flex-direction:column;flex:1;min-width:0"));
+    u_push(body, text);
+    list_content(scope, site, options, "trailingContent", body);
+  } else if (card) {
+    zx_value receiver = u_get(scope, "columnReceiver");
+    if (u_is_undefined(receiver)) {
+      receiver = zxv_record("axis", zxv_string("column"));
+      u_set(scope, "columnReceiver", receiver);
+    }
+    body = layout_slot(scope, site, variant, fn, receiver);
+  } else {
+    box_items(body, group_result(scope, site, variant, zxv_list(fn), fn, COLLECT));
+  }
+  zx_value node = u_element(zxv_string("div"),
+                            zxv_record("className", zxv_string("ziran-material")),
+                            zxv_is_array(body) ? body : u_children(body));
+  u_attr(node, "style", layout_modifier(style, options));
+  emit_node(scope, node);
+  return zxv_undefined();
+}
+
 static zx_value emit_button(zx_value scope, zx_value site, zx_value variant,
                             zx_value options) {
   check_active(scope);
@@ -859,6 +1004,14 @@ static zx_value emit_button(zx_value scope, zx_value site, zx_value variant,
                          : u_get(colors, "disabledContainerColor");
     foreground =
         enabled ? u_get(colors, "contentColor") : u_get(colors, "disabledContentColor");
+  }
+  if (enabled && u_is_undefined(background) && (filled || tonal)) {
+    background = material_role(scope, filled ? "primary" : "secondaryContainer");
+  }
+  if (enabled && u_is_undefined(foreground)) {
+    foreground = material_role(scope, filled  ? "onPrimary"
+                                      : tonal ? "onSecondaryContainer"
+                                              : "primary");
   }
   zx_value style =
       zxv_string("display:flex;align-items:center;justify-content:center;min-"
@@ -1206,6 +1359,16 @@ static void zx_module_init(void) {
       "\n"
       "export declare function emitFlowRow(scope:Scope,site:string,"
       "options:FlowRowOptions):void;\n"
+      "export interface MaterialOptions "
+      "{modifier?:string;colorScheme?:any;shapes?:any;typography?:any;shape?:number;"
+      "color?:number;contentColor?:number;colors?:ButtonColors;content?:(scope:Scope,"
+      "receiver:any)=>any;headlineContent?:(scope:Scope)=>any;supportingContent?:("
+      "scope:Scope)=>any;trailingContent?:(scope:Scope)=>any;leadingContent?:(scope:"
+      "Scope)=>any;overlineContent?:(scope:Scope)=>any;}\n"
+      "export declare function "
+      "emitMaterial(scope:Scope,site:string,variant:string,options:MaterialOptions):"
+      "void;\n"
+      "export declare function materialValue(scope:Scope,name:string):any;\n"
       "export interface ButtonColors "
       "{containerColor?:number;contentColor?:number;disabledContainerColor?:number;"
       "disabledContentColor?:number;}\n"
@@ -1276,6 +1439,8 @@ static void zx_module_init(void) {
   zxv_export("emitLinear", zxv_callback(emit_linear));
   zxv_export("emitFlowRow", zxv_callback(emit_flow_row));
   zxv_export("emitOutlinedField", zxv_callback(emit_outlined_field));
+  zxv_export("emitMaterial", zxv_callback(emit_material));
+  zxv_export("materialValue", zxv_callback(material_value));
   zxv_export("emitButton", zxv_callback(emit_button));
   zxv_export("emitAlertDialog", zxv_callback(emit_alert_dialog));
   zxv_export("emitScaffold", zxv_callback(emit_scaffold));

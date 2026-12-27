@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Material surfaces, cards and list items inherit scoped colors and shapes.
 - FlowRow wraps items to fit the available width and spaces each line independently.
 
 - Outlined fields keep drafts across password reveal and support multiline input.

@@ -148,3 +148,16 @@ is controlled by `visualTransformation`, independently of the keyboard hint.
 The caller owns the draft and receives edits through `onValueChange`. Label,
 leading and trailing controls, placeholder and supporting text each compose
 in their own group. Run `../../ziran run tests/outlined-field.ts`.
+
+## Scoped Material content
+
+`emitMaterial(scope, site, variant, options)` supports `theme`, `surface`,
+`card` and `list-item`. A theme adds no layout node. `materialValue` reads
+`colorScheme`, `shapes` or `typography` from the nearest group that supplies
+that property, returning `undefined` when no provider supplies it. Pass new
+objects to change a theme. Nested groups retain remembered state.
+
+Surface stacks children. Card supplies a column receiver. List items place
+leading and trailing controls around the overline, headline and supporting
+text. `../../ziran run tests/material.ts` checks theme updates, scoped shape
+selection, slot order and action delivery.
