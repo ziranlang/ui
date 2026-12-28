@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 - Compose cards support corner-to-corner gradients, and canvases fill circles with radial gradients.
-- Compose images display bundled bitmaps with sizing, alignment and alternative text.
+- Compose images display bundled bitmaps with sizing, alignment and alternative text. Snackbars show queued messages in theme colors.
 - Scrolling lists follow scaffold bar heights and keep their own background and size.
 - Material checkboxes can handle changes directly or leave activation to a toggleable row.
 - Determinate progress bars display themed tracks and expose their current value and control state to assistive technology.

@@ -1985,6 +1985,30 @@ static zx_value emit_linear_progress(zx_value scope, zx_value options) {
   return zxv_undefined();
 }
 
+/* Material's single-line snackbar. The host's modifier surrounds its margin. */
+static zx_value emit_snackbar(zx_value scope, zx_value options) {
+  zx_value bg = material_role(scope, "inverseSurface"),
+           fg = material_role(scope, "inverseOnSurface");
+  zx_value style = zxv_string(
+      "box-sizing:border-box;width:100%;max-width:600px;min-height:48px;padding:14px "
+      "16px;border-radius:4px;font-size:14px;line-height:20px;letter-spacing:0.2px;"
+      "box-shadow:0 3px 5px rgba(0,0,0,0.3);background:");
+  style = material_color(style, u_is_undefined(bg) ? zxv_number(0xffe6e0e9) : bg);
+  style = material_color(u_suffix(style, ";color:"),
+                         u_is_undefined(fg) ? zxv_number(0xff322f35) : fg);
+  zx_value bar = u_node("div", "ziran-snackbar", u_get(options, "text"));
+  u_attr(bar, "style", style);
+  u_attr(bar, "role", zxv_string("status"));
+  u_attr(bar, "aria-live", zxv_string("polite"));
+  zx_value node = u_node("div", "", bar);
+  u_attr(node, "style",
+         layout_modifier(zxv_string("box-sizing:border-box;width:100%;padding:12px;"
+                                    "display:flex;justify-content:center"),
+                         options));
+  emit_node(scope, node);
+  return zxv_undefined();
+}
+
 static zx_value emit_material(zx_value scope, zx_value site, zx_value variant,
                               zx_value options) {
   check_active(scope);
@@ -1996,6 +2020,9 @@ static zx_value emit_material(zx_value scope, zx_value site, zx_value variant,
   }
   if (u_is(variant, "linear-progress")) {
     return emit_linear_progress(scope, options);
+  }
+  if (u_is(variant, "snackbar")) {
+    return emit_snackbar(scope, options);
   }
   if (u_is(variant, "divider")) {
     zx_value thickness = u_get(options, "thickness"), color = u_get(options, "color");
