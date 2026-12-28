@@ -31,7 +31,7 @@ export function main() {
           enabled,
           shape: 16,
           contentPadding: 4,
-          modifier: "width:100%",
+          modifier: variant === "filled" ? "flex-grow:1;flex-basis:0px" : "width:100%",
           colors: {
             containerColor: 0xffc5baff,
             contentColor: 0xff0a1023,
@@ -78,7 +78,11 @@ export function main() {
     );
     check(
       node.props.style.includes("border-radius:16px;padding:4px") &&
-        node.props.style.endsWith("width:100%"),
+        (i === 1
+          ? node.props.style.includes("min-width:0;") &&
+            node.props.style.endsWith("flex-grow:1;flex-basis:0px")
+          : node.props.style.includes("min-width:58px;") &&
+            node.props.style.endsWith("width:100%")),
       "Button dimensions"
     );
     node.props.onClick();

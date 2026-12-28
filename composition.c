@@ -2790,7 +2790,13 @@ static zx_value emit_button(zx_value scope, zx_value site, zx_value variant,
       zxv_string(icon ? "display:flex;align-items:center;justify-content:center;width:"
                         "48px;height:48px;box-sizing:border-box"
                       : "display:flex;align-items:center;justify-content:center;min-"
-                        "height:40px;min-width:58px;font-size:14px;font-weight:500");
+                        "height:40px;font-size:14px;font-weight:500");
+  /* A Row can assign less than the Material default width to a weighted key. */
+  zx_value modifier = u_get(options, "modifier");
+  if (!icon) {
+    int weighted = zxv_is_string(modifier) && u_contains(modifier, "flex-grow:");
+    style = u_suffix(style, weighted ? ";min-width:0" : ";min-width:58px");
+  }
   style = outlined ? outline_border(scope, style) : u_suffix(style, ";border:none");
   zx_value shape = u_get(options, "shape"), padding = u_get(options, "contentPadding");
   style = u_suffix(style, ";border-radius:");
@@ -2830,7 +2836,6 @@ static zx_value emit_button(zx_value scope, zx_value site, zx_value variant,
                                    : "var(--md-sys-color-primary,#6750a4)");
   }
   /* Material lays a button out at least 48 dp high, unless its modifier sizes it. */
-  zx_value modifier = u_get(options, "modifier");
   if (!icon && !(zxv_is_string(modifier) && u_contains(modifier, "height:"))) {
     double label = u_is_undefined(padding) ? 20 + 20 * font_scale(scope) : 0;
     double height = label > 40 ? label : 40;
