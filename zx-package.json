@@ -70,9 +70,9 @@
     }
   },
   "dependencies": {
-    "ziran/scroll": "cc2900d60a24e1189d4f908258201e2ca36e57cd",
-    "ziran/text": "57cf65af3b1c19c497de2c59b714f1efdf1afec9",
-    "ziran/time": "4823109ac473ab45e64a89bc3f36bdc75e4a039e"
+    "ziran/scroll": "36c4bacd101c204886595cb78b4072397a47fa92",
+    "ziran/text": "22cd27196261afe2d3bc5515da2979d1e23b197e",
+    "ziran/time": "e693153b6c90eba7c059a03d75d999e2f26265d8"
   },
   "assets": [
     "LICENSE",
