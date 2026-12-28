@@ -2673,7 +2673,7 @@ static zx_value emit_alert_dialog(zx_value scope, zx_value site, zx_value option
   }
   /* The renderer sends Back, Escape and outside presses to onCancel. The
    * composition owns visibility, including after either button is pressed. */
-  zx_value dialog = u_node("dialog", "ziran-dialog", body);
+  zx_value dialog = u_node("dialog", "ziran-dialog ziran-material-dialog", body);
   u_attr(dialog, "open", zxv_boolean(1));
   u_attr(dialog, "aria-modal", zxv_boolean(1));
   u_attr(dialog, "closedby", zxv_string("any"));
@@ -2926,6 +2926,7 @@ static zx_value emit_outlined_field(zx_value scope, zx_value site, zx_value opti
 }
 
 static void zx_module_init(void) {
+  zxv_load("./composition.css");
   zxv_type_source(
       "export declare function "
       "observeResume(current:()=>string,listen:(change:(state:string)=>void)=>()=>void,"

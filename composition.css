@@ -1,0 +1,4 @@
+/* Android dims the window behind a dialog by 60%. */
+.ziran-material-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}

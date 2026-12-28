@@ -76,6 +76,7 @@
   },
   "assets": [
     "LICENSE",
+    "composition.css",
     "dialog.css",
     "markdown.css",
     "popover.css",

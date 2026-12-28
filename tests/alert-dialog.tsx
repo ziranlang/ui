@@ -105,9 +105,9 @@ export function main() {
   const body = dialog.children[0];
   check(
     body.length === 4 &&
-      body[0] === "Bell" &&
-      body[1] === "Alarm" &&
-      body[2].children[0] === "Details1",
+      body[0].children[0] === "Bell" &&
+      body[1].children[0] === "Alarm" &&
+      body[2].children[0].children[0] === "Details1",
     "ordered slots and nested emissions"
   );
   const buttons = body[3].children[0];
