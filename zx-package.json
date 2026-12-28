@@ -70,7 +70,7 @@
     }
   },
   "dependencies": {
-    "ziran/scroll": "76de4125b777011dd5e6a21957b43113da767888",
+    "ziran/scroll": "6944e1a3f4886d99a7d05f48ee28116783be228f",
     "ziran/text": "bd30b7e4919ee131d0aa89a0409e5dfde138c41c",
     "ziran/time": "62c40aa2f57e803dd5bee431466021bbc2f6b8e7"
   },
