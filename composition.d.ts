@@ -248,9 +248,16 @@ export declare const rememberSaveableState: <T>(
   arg3: () => State<T>
 ) => State<T>;
 
-export declare function restoreComposition(arg0: Composition, arg1: unknown[]): void;
+export declare function restoreComposition(
+  arg0: Composition,
+  arg1: unknown[],
+  arg2?: (arg0: any) => unknown
+): void;
 
-export declare function saveComposition(arg0: Composition): unknown[];
+export declare function saveComposition(
+  arg0: Composition,
+  arg1?: (arg0: any) => unknown
+): unknown[];
 
 export declare const remember: <T>(
   arg0: Scope,

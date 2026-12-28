@@ -129,6 +129,17 @@ export function main() {
     rejected = true;
   }
   check(rejected, "unsupported object");
+  const encoded = saveComposition(again, (value: any) => ({
+    text: String(value.nested)
+  }));
+  const decoded = create();
+  restoreComposition(decoded, JSON.parse(JSON.stringify(encoded)), (value: any) => ({
+    nested: value.text === "true"
+  }));
+  composeView(decoded)();
+  const nested: any = readState(null, query);
+  check(nested.nested === true, "host encoding");
+  disposeComposition(decoded);
   disposeComposition(again);
   print("ZX saveable composition passed");
 }

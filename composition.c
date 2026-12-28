@@ -93,7 +93,9 @@ static int snapshot_key(zx_value key, zx_value kind) {
   return 1;
 }
 
-static zx_value save_scope(zx_value scope) {
+/* ENCODE turns a value that is not a scalar into plain data, for a host that writes the
+ * snapshot down. It throws for a value it does not know. */
+static zx_value save_scope(zx_value scope, zx_value encode) {
   if (zxv_truth(u_get(scope, "active")) || zxv_truth(u_get(scope, "disposed"))) {
     zxv_throw(zxv_string("Cannot save an active or disposed composition"));
   }
@@ -113,15 +115,18 @@ static zx_value save_scope(zx_value scope) {
     zx_value kind, payload;
     if (zxv_truth(u_get(slot, "group"))) {
       kind = zxv_string(zxv_truth(u_get(slot, "keyed")) ? "keyed" : "group");
-      payload = save_scope(slot);
+      payload = save_scope(slot, encode);
     } else if (zxv_truth(u_get(slot, "listScope"))) {
       kind = zxv_string("list");
-      payload = save_scope(value);
+      payload = save_scope(value, encode);
     } else if (zxv_truth(u_get(slot, "saveable"))) {
       kind = zxv_string("state");
       payload = u_get(value, "value");
       if (!scalar(payload)) {
-        zxv_throw(zxv_string("Unsupported saved state value"));
+        if (!u_is_function(encode)) {
+          zxv_throw(zxv_string("Unsupported saved state value"));
+        }
+        payload = zxv_call1(encode, payload);
       }
     } else {
       continue;
@@ -140,6 +145,14 @@ static zx_value save_scope(zx_value scope) {
   return result;
 }
 
+/* What turns the plain data of an encoded value back into it. */
+static zx_value decoder(zx_value scope) {
+  while (zxv_truth(u_get(scope, "parent"))) {
+    scope = u_get(scope, "parent");
+  }
+  return u_get(scope, "decode");
+}
+
 static zx_value restore_scope(zx_value scope, zx_value saved) {
   if (!zxv_is_array(saved) || zxv_truth(u_get(scope, "active")) ||
       zxv_truth(u_get(scope, "disposed")) || !u_is_undefined(u_get(scope, "first")) ||
@@ -156,7 +169,7 @@ static zx_value restore_scope(zx_value scope, zx_value saved) {
     }
     zx_value kind = u_at(entry, 2), payload = u_at(entry, 3);
     if (u_is(kind, "state")
-            ? !scalar(payload)
+            ? !scalar(payload) && !u_is_function(decoder(scope))
             : (!(u_is(kind, "group") || u_is(kind, "keyed") || u_is(kind, "list")) ||
                !zxv_is_array(payload))) {
       zxv_throw(zxv_string("Invalid saved composition payload"));
@@ -167,6 +180,11 @@ static zx_value restore_scope(zx_value scope, zx_value saved) {
   return zxv_undefined();
 }
 
+static zx_value restore_composition(zx_value root, zx_value saved, zx_value decode) {
+  u_set(root, "decode", decode);
+  return restore_scope(root, saved);
+}
+
 static zx_value consume(zx_value scope, zx_value site, zx_value key, zx_value kind) {
   zx_value pending = u_get(scope, "pending");
   for (size_t i = 0; i < u_length(pending); ++i) {
@@ -175,7 +193,10 @@ static zx_value consume(zx_value scope, zx_value site, zx_value key, zx_value ki
         zxv_equal(u_at(entry, 2), kind) &&
         same_key(u_at(entry, 1), key, u_is(kind, "keyed"))) {
       zxv_set(pending, zxv_number(i), zxv_null());
-      return u_at(entry, 3);
+      zx_value payload = u_at(entry, 3);
+      return !u_is(kind, "state") || scalar(payload)
+                 ? payload
+                 : zxv_call1(decoder(scope), payload);
     }
   }
   return zxv_undefined();
@@ -2843,7 +2864,7 @@ static zx_value emit_alert_dialog(zx_value scope, zx_value site, zx_value option
       zxv_string("display:flex;flex-direction:column;gap:16px;padding:24px;"
                  "box-sizing:border-box;border:none;border-radius:28px;"
                  "width:fit-content;min-width:min(280px,calc(100vw - "
-                 "48px));max-height:calc(100vh - 48px)");
+                 "48px));max-height:100vh");
   style = selection_color(style, ";background:", zxv_undefined(), "",
                           material_role(scope, "surfaceContainerHigh"));
   u_attr(dialog, "style", style);
@@ -3352,9 +3373,11 @@ static void zx_module_init(void) {
       "export declare function "
       "remember<T>(scope:Scope,site:string|number,keys:unknown[],init:()=>T,dispose?:("
       "value:T)=>void):T;\n"
-      "export declare function saveComposition(root:Composition):unknown[];\n"
+      "export declare function saveComposition(root:Composition,"
+      "encode?:(value:any)=>unknown):unknown[];\n"
       "export declare function "
-      "restoreComposition(root:Composition,saved:unknown[]):void;\n"
+      "restoreComposition(root:Composition,saved:unknown[],"
+      "decode?:(value:any)=>unknown):void;\n"
       "export declare function rememberSaveableState<T>(scope:Scope,site:string|number,"
       "keys:unknown[],init:()=>State<T>):State<T>;\n"
       "export declare function mutableState<T>(initial:T):State<T>;\n"
@@ -3386,7 +3409,7 @@ static void zx_module_init(void) {
   zxv_export("composeEffect", zxv_callback(compose_effect));
   zxv_export("remember", zxv_callback(remember));
   zxv_export("saveComposition", zxv_callback(save_scope));
-  zxv_export("restoreComposition", zxv_callback(restore_scope));
+  zxv_export("restoreComposition", zxv_callback(restore_composition));
   zxv_export("rememberSaveableState", zxv_callback(remember_saveable_state));
   zxv_export("mutableState", zxv_callback(mutable_state));
   zxv_export("readState", zxv_callback(read_state));
