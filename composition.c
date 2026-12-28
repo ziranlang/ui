@@ -1121,6 +1121,13 @@ static zx_value emit_box(zx_value scope, zx_value site, zx_value options) {
     box_items(items, layout_slot(scope, site, zxv_string("box"), content, receiver));
   }
   zx_value node = u_element(zxv_string("div"), zxv_record("style", style), items);
+  zx_value native_view = u_get(options, "nativeView");
+  if (!u_is_undefined(native_view)) {
+    if (!zxv_is_string(native_view)) {
+      zxv_throw(zxv_string("Expected native view name"));
+    }
+    u_attr(node, "nativeView", native_view);
+  }
   corner_gradient(scope, site, node, options);
   control_semantics(node, options);
   emit_node(scope, node);
@@ -2724,7 +2731,7 @@ static void zx_module_init(void) {
       "afterSemantics?:string;cornerGradient?:string;"
       "description?:string;"
       "stateDescription?:string;liveRegion?:string;modifier?:string;contentAlignment?:"
-      "string;"
+      "string;nativeView?:string;"
       "content?:(scope:Scope,receiver:BoxScope)=>any;}\n"
       "export declare function "
       "emitBox(scope:Scope,site:string,options:BoxOptions):void;\n"

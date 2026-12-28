@@ -47,7 +47,8 @@ export function main() {
         content: (outer, receiver) => {
           check(outer !== scope && !!receiver, "Box scope");
           emitBox(outer, "decoration", {
-            modifier: "width:24px;height:12px;background:red"
+            modifier: "width:24px;height:12px;background:red",
+            nativeView: "CameraService/1/42"
           });
           emitBox(outer, "first", {
             content: (inner) => {
@@ -82,6 +83,11 @@ export function main() {
     "decoration size and placement"
   );
   check(
+    layers[0].props.nativeView === "CameraService/1/42" &&
+      !("nativeView" in layers[1].props),
+    "native view name"
+  );
+  check(
     box.props.style.includes("align-items:start;justify-items:start"),
     "default alignment"
   );
@@ -102,6 +108,7 @@ export function main() {
   check(removed === 1, "nested disposal");
   reject({ modifier: 12 });
   reject({ contentAlignment: "left" });
+  reject({ nativeView: 42 });
   reject({ content: 42 });
   print("ZX Box composition passed");
 }

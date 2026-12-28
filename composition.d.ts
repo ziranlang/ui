@@ -200,6 +200,7 @@ export interface LinearOptions {
   semanticChecked?: boolean;
   semanticSelected?: boolean;
   afterSemantics?: string;
+  cornerGradient?: string;
   scroll?: {
     state: State<number>;
     horizontal: boolean;
@@ -223,11 +224,13 @@ export interface BoxOptions {
   semanticChecked?: boolean;
   semanticSelected?: boolean;
   afterSemantics?: string;
+  cornerGradient?: string;
   description?: string;
   stateDescription?: string;
   liveRegion?: string;
   modifier?: string;
   contentAlignment?: string;
+  nativeView?: string;
   content?: (arg0: Scope, arg1: BoxScope) => any;
 }
 
@@ -307,6 +310,8 @@ export declare function emitLazyColumn(
   arg2: any,
   arg3: LazySection[]
 ): void;
+
+export declare function scrollList(arg0: State<any>, arg1: number): void;
 
 export declare function emitScaffold(
   arg0: Scope,
