@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Compose dialogs, switches, navigation labels and text slots use Material sizes, type styles and colors. Tall dialogs scroll while their buttons stay visible. Dialogs dim the window behind them. Short content can center in a scrolling column. Compose layers keep their paint order, and rows with weighted children fill the available width.
+- Compose dialogs, switches, navigation labels and text slots use Material sizes, type styles and colors. Tall dialogs scroll while their buttons stay visible. Dialogs dim the window behind them. Sliders have a thick track, an upright handle and dots for steps. Filter chips, outlined buttons and fields follow the theme's outline color, and chips its small shape. Short content can center in a scrolling column. Compose layers keep their paint order, and rows with weighted children fill the available width.
 - Compose cards support corner-to-corner gradients, and canvases fill circles with radial gradients.
 - Compose images display bundled bitmaps with sizing, alignment and alternative text. Snackbars show queued messages in theme colors.
 - Scrolling lists follow scaffold bar heights and keep their own background and size. They measure their own rows, jump to an item and restore each list’s position.

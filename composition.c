@@ -1591,6 +1591,14 @@ static zx_value role_style(zx_value scope, zx_value style, const char *property,
                         u_is_undefined(color) ? zxv_number(fallback) : color);
 }
 
+/* The theme's outline color, or the page's Material tokens without a theme. */
+static zx_value outline_border(zx_value scope, zx_value style) {
+  zx_value color = material_role(scope, "outline");
+  style = u_suffix(style, ";border:1px solid ");
+  return u_is_undefined(color) ? u_suffix(style, "var(--md-sys-color-outline,#79747e)")
+                               : material_color(style, color);
+}
+
 /* Material draws its own track and thumb. The input above them stays invisible and
  * keeps focus, activation and accessibility. */
 static zx_value switch_face(zx_value scope, zx_value options, zx_value input, int on,
@@ -1630,8 +1638,74 @@ static zx_value switch_face(zx_value scope, zx_value options, zx_value input, in
   return face;
 }
 
+/* The left edge of a mark on the slider, at the fraction T of the way between its ends.
+ * The handle moves within the box, so the ends lie INSET inside it. */
+static zx_value slider_at(double t, double inset, double shift) {
+  zx_value place = u_number_suffix(zxv_string(";left:"), t * 100, "%;margin-left:");
+  return u_number_suffix(place, inset - 2 * inset * t + shift, "px");
+}
+
+static zx_value slider_width(double t, double shift) {
+  zx_value width = u_number_suffix(zxv_string(";width:calc("), t * 100, "% + ");
+  return u_number_suffix(width, shift, "px)");
+}
+
+static zx_value slider_part(zx_value scope, const char *name, const char *fixed,
+                            zx_value place, const char *role, double fallback) {
+  zx_value part = u_node("div", name, zxv_undefined());
+  u_attr(part, "style",
+         role_style(scope, zxv_concat(zxv_string(fixed), place), ";background:", role,
+                    fallback));
+  return part;
+}
+
+/* Material's slider: a thick track with a gap around an upright handle, a dot at the
+ * end and one at every step. The input above stays invisible, as for a switch. */
+static zx_value slider_face(zx_value scope, zx_value options, zx_value input, double t,
+                            double steps, int enabled) {
+  zx_value parts = zxv_array();
+  u_push(parts, slider_part(scope, "ziran-slider-active",
+                            "position:absolute;left:2px;top:16px;height:16px;"
+                            "border-radius:8px 2px 2px 8px",
+                            slider_width(t, -8 - 4 * t), "primary", 0xff6750a4));
+  u_push(parts, slider_part(scope, "ziran-slider-rest",
+                            "position:absolute;right:2px;top:16px;height:16px;"
+                            "border-radius:2px 8px 8px 2px",
+                            slider_width(1 - t, 4 * t - 12), "secondaryContainer",
+                            0xffe8def8));
+  /* More dots than this would touch each other. */
+  int count = steps > 0 && steps <= 60 ? (int)steps + 1 : 1;
+  for (int i = steps > 0 ? 0 : 1; i <= count; i++) {
+    double at = (double)i / count;
+    if (fabs(at - t) * count < .5 || (!(steps > 0) && t > .95)) {
+      continue; /* under the handle or its gap */
+    }
+    u_push(parts,
+           slider_part(scope, "ziran-slider-dot",
+                       "position:absolute;top:22px;width:4px;height:4px;"
+                       "border-radius:2px",
+                       slider_at(at, 10, -2), at < t ? "secondaryContainer" : "primary",
+                       at < t ? 0xffe8def8 : 0xff6750a4));
+  }
+  u_push(parts, slider_part(scope, "ziran-slider-handle",
+                            "position:absolute;top:2px;width:4px;height:44px;"
+                            "border-radius:2px",
+                            slider_at(t, 2, -2), "primary", 0xff6750a4));
+  u_push(parts, input);
+  zx_value face = u_node("div", "ziran-slider-face", parts);
+  u_attr(
+      face, "style",
+      layout_modifier(zxv_string(enabled ? "position:relative;width:100%;min-width:0;"
+                                           "height:48px"
+                                         : "position:relative;width:100%;min-width:0;"
+                                           "height:48px;opacity:.38"),
+                      options));
+  return face;
+}
+
 static zx_value emit_control(zx_value scope, zx_value site, zx_value options,
                              zx_value variant) {
+  double fraction = 0, count = 0;
   int slider = u_is(variant, "slider"), checkbox = u_is(variant, "checkbox");
   const char *name = slider     ? "ziran-slider"
                      : checkbox ? "ziran-checkbox"
@@ -1658,13 +1732,14 @@ static zx_value emit_control(zx_value scope, zx_value site, zx_value options,
       low = zxv_as_number(u_at(range, 0));
       high = zxv_as_number(u_at(range, 1));
     }
-    double count = u_is_undefined(steps) ? 0 : zxv_as_number(steps);
+    count = u_is_undefined(steps) ? 0 : zxv_as_number(steps);
     if (!isfinite(low) || !isfinite(high) || high < low || !isfinite(count) ||
         count < 0 || floor(count) != count || !zxv_is_number(current)) {
       zxv_throw(zxv_string("Invalid Slider dimensions"));
     }
     double value = zxv_as_number(current);
     value = value < low ? low : value > high ? high : value;
+    fraction = high > low ? (value - low) / (high - low) : 0;
     u_attr(node, "type", zxv_string("range"));
     u_attr(node, "min", zxv_to_string(zxv_number(low)));
     u_attr(node, "max", zxv_to_string(zxv_number(high)));
@@ -1672,11 +1747,10 @@ static zx_value emit_control(zx_value scope, zx_value site, zx_value options,
     u_attr(node, "step",
            count && high > low ? zxv_to_string(zxv_number((high - low) / (count + 1)))
                                : zxv_string("any"));
-    zx_value style = zxv_string("width:100%;min-width:0;min-height:48px");
-    style = role_style(scope, style, ";accent-color:", "primary", 0xff6750a4);
-    style =
-        role_style(scope, style, ";border-color:", "secondaryContainer", 0xffe8def8);
-    u_attr(node, "style", layout_modifier(style, options));
+    u_attr(
+        node, "style",
+        zxv_string("position:absolute;left:0;top:0;width:100%;min-width:0;height:48px;"
+                   "margin:0;opacity:0"));
     if (enabled) {
       u_attr(node, "onInput", change);
       zx_value done = u_get(options, "onValueChangeFinished");
@@ -1714,7 +1788,9 @@ static zx_value emit_control(zx_value scope, zx_value site, zx_value options,
     }
   }
   u_attr(node, "disabled", zxv_boolean(!enabled));
-  if (!slider && !checkbox) {
+  if (slider) {
+    node = slider_face(scope, options, node, fraction, count, enabled);
+  } else if (!checkbox) {
     node = switch_face(scope, options, node, zxv_truth(u_get(options, "checked")),
                        enabled);
   }
@@ -1862,18 +1938,22 @@ static zx_value emit_selection(zx_value scope, zx_value site, zx_value options,
   zx_value colors = u_get(options, "colors"), body = zxv_array();
   zx_value style =
       zxv_string(chip ? "display:flex;align-items:center;gap:8px;min-height:32px;"
-                        "margin:8px 0;box-sizing:border-box;border-radius:8px;"
-                        "padding:0 16px"
+                        "margin:8px 0;box-sizing:border-box;padding:0 16px"
                       : "display:flex;flex-direction:column;align-items:center;justify-"
                         "content:center;flex:1;min-width:0;gap:4px;min-height:64px;"
                         "background:transparent;border:none");
   if (chip) {
-    style = u_suffix(
-        style,
-        selected
-            ? ";border:none;background:var(--md-sys-color-secondary-container,#e8def8)"
-            : ";border:1px solid "
-              "var(--md-sys-color-outline,#79747e);background:transparent");
+    zx_value shapes = material_value(scope, zxv_string("shapes")),
+             shape = u_is_object(shapes) ? u_get(shapes, "small") : zxv_undefined();
+    style = material_dimension(u_suffix(style, ";border-radius:"),
+                               u_is_undefined(shape) ? zxv_number(8) : shape);
+    if (selected) {
+      style = u_suffix(
+          style,
+          ";border:none;background:var(--md-sys-color-secondary-container,#e8def8)");
+    } else {
+      style = u_suffix(outline_border(scope, style), ";background:transparent");
+    }
     if (selected) {
       style = selection_color(style, ";background:", colors, "containerColor",
                               material_role(scope, "secondaryContainer"));
@@ -2568,9 +2648,7 @@ static zx_value emit_button(zx_value scope, zx_value site, zx_value variant,
                         "48px;height:48px;box-sizing:border-box"
                       : "display:flex;align-items:center;justify-content:center;min-"
                         "height:40px;min-width:58px;font-size:14px;font-weight:500");
-  style =
-      u_suffix(style, outlined ? ";border:1px solid var(--md-sys-color-outline,#79747e)"
-                               : ";border:none");
+  style = outlined ? outline_border(scope, style) : u_suffix(style, ";border:none");
   zx_value shape = u_get(options, "shape"), padding = u_get(options, "contentPadding");
   style = u_suffix(style, ";border-radius:");
   style = u_is_undefined(shape) ? u_suffix(style, "999px")
@@ -2902,8 +2980,11 @@ static zx_value emit_outlined_field(zx_value scope, zx_value site, zx_value opti
   zx_value border =
       zxv_string("display:flex;align-items:center;gap:12px;min-height:56px;padding:"
                  "4px 16px;box-sizing:border-box;border-radius:4px;border:1px solid ");
-  border = u_suffix(border, error ? "var(--md-sys-color-error,#b3261e)"
-                                  : "var(--md-sys-color-outline,#79747e)");
+  zx_value line = material_role(scope, error ? "error" : "outline");
+  border = !u_is_undefined(line)
+               ? material_color(border, line)
+               : u_suffix(border, error ? "var(--md-sys-color-error,#b3261e)"
+                                        : "var(--md-sys-color-outline,#79747e)");
   u_push(body, u_element(zxv_string("div"), zxv_record("style", border), row));
   zx_value support =
       outlined_slot(scope, site, options, zxv_string("supportingText"), "bodySmall");
