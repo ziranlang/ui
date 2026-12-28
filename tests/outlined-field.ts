@@ -17,9 +17,15 @@ function check(ok: boolean, label: string) {
 }
 
 function editor(field: any) {
-  const row = field.children[1];
+  const row = field.children[0];
   const center = row.children[1];
   return center.children[center.children.length - 1];
+}
+
+/* The pieces of the outline: its start, the label's part and the end. */
+function outline(field: any) {
+  const row = field.children[0];
+  return row.children[row.children.length - 1].children;
 }
 
 export function main() {
@@ -83,13 +89,28 @@ export function main() {
     input.tag === "input" &&
       input.props.type === "password" &&
       input.props["aria-invalid"] === true &&
-      first[0].children[1].props.style.includes("#b3261e"),
+      outline(first[0])[0].props.style.includes("#b3261e"),
     "Masked error field"
   );
   check(
     first[0].props.style.endsWith("width:100%") &&
-      first[0].children[1].children[1].children[0].children[0] === "HTTPS URL",
-    "Modifier and empty hint"
+      first[0].children[0].children[1].children.length === 1 &&
+      !outline(first[0])[1].props.style.includes("border-top:none"),
+    "Modifier and resting label"
+  );
+  check(outline(first[1]).length === 2, "An outline without a label is closed");
+  input.props.onFocus();
+  const focused = view()[0];
+  check(
+    focused.children[0].children[1].children[0].children[0] === "HTTPS URL" &&
+      outline(focused)[1].props.style.includes("border-top:none") &&
+      outline(focused)[0].props.style.includes("border:2px"),
+    "Focus raises the label over the hint"
+  );
+  editor(focused).props.onBlur();
+  check(
+    !outline(view()[0])[1].props.style.includes("border-top:none"),
+    "An empty field takes its label back"
   );
   check(created === 4 && edits === 0, "Deferred edits and slots");
   const modes = [
@@ -133,7 +154,8 @@ export function main() {
     "Raw input under mask"
   );
   check(
-    second[0].children[1].children[1].children.length === 1 &&
+    second[0].children[0].children[1].children.length === 1 &&
+      outline(second[0])[1].props.style.includes("border-top:none") &&
       editor(second[0]).props.id === input.props.id,
     "Stable editor without hint"
   );
@@ -151,7 +173,7 @@ export function main() {
   const diary = view()[3].children[0].children[0].children[0];
   check(
     diary.props.style.includes(
-      "field-sizing:content;min-height:72px;max-height:96px"
+      "field-sizing:content;min-height:104px;max-height:128px"
     ) && diary.props.value.endsWith("5"),
     "Cap visible rows without truncating"
   );

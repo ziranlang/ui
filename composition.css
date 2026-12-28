@@ -3,6 +3,16 @@
   background: rgba(0, 0, 0, 0.6);
 }
 
+/* Android limits a dialog on a phone to 320 dp. */
+.ziran-material-dialog {
+  max-width: min(560px, calc(100vw - 48px));
+}
+@media (max-width: 599px) {
+  .ziran-material-dialog {
+    max-width: min(320px, calc(100vw - 48px));
+  }
+}
+
 /* A row that scrolls sideways has room for the whole of each child. */
 .ziran-scroll-row > div > * {
   flex-shrink: 0;

@@ -2758,6 +2758,14 @@ static zx_value emit_button(zx_value scope, zx_value site, zx_value variant,
     style = u_suffix(style, filled ? "var(--md-sys-color-on-primary,#ffffff)"
                                    : "var(--md-sys-color-primary,#6750a4)");
   }
+  /* Material lays a button out at least 48 dp high, unless its modifier sizes it. */
+  zx_value modifier = u_get(options, "modifier");
+  if (!icon && !(zxv_is_string(modifier) && u_contains(modifier, "height:"))) {
+    double label = u_is_undefined(padding) ? 20 + 20 * font_scale(scope) : 0;
+    double height = label > 40 ? label : 40;
+    style = u_number_suffix(u_suffix(style, ";margin:"),
+                            height < 48 ? (48 - height) / 2 : 0, "px 0");
+  }
   style = layout_modifier(style, options);
   zx_value receiver = u_get(scope, "rowReceiver");
   if (u_is_undefined(receiver)) {
@@ -2818,7 +2826,8 @@ static zx_value emit_alert_dialog(zx_value scope, zx_value site, zx_value option
   if (u_length(actions)) {
     zx_value row = u_node("div", "ziran-dialog-actions", actions);
     u_attr(row, "style",
-           zxv_string("display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px"));
+           zxv_string("display:flex;flex-wrap:wrap;justify-content:flex-end;"
+                      "gap:12px 8px;margin-top:8px"));
     u_push(body, row);
   }
   /* The renderer sends Back, Escape and outside presses to onCancel. The
@@ -2827,12 +2836,14 @@ static zx_value emit_alert_dialog(zx_value scope, zx_value site, zx_value option
   u_attr(dialog, "open", zxv_boolean(1));
   u_attr(dialog, "aria-modal", zxv_boolean(1));
   u_attr(dialog, "closedby", zxv_string("any"));
+  /* Compose opens the keyboard only for a field that is tapped. */
+  u_attr(dialog, "initialFocus", zxv_string("dialog"));
   u_attr(dialog, "onCancel", dismiss);
-  zx_value style = zxv_string(
-      "display:flex;flex-direction:column;gap:16px;padding:24px;"
-      "box-sizing:border-box;border:none;border-radius:28px;"
-      "width:fit-content;min-width:min(280px,calc(100vw - 48px));"
-      "max-width:min(560px,calc(100vw - 48px));max-height:calc(100vh - 48px)");
+  zx_value style =
+      zxv_string("display:flex;flex-direction:column;gap:16px;padding:24px;"
+                 "box-sizing:border-box;border:none;border-radius:28px;"
+                 "width:fit-content;min-width:min(280px,calc(100vw - "
+                 "48px));max-height:calc(100vh - 48px)");
   style = selection_color(style, ";background:", zxv_undefined(), "",
                           material_role(scope, "surfaceContainerHigh"));
   u_attr(dialog, "style", style);
@@ -2919,6 +2930,11 @@ static zx_value outlined_id(zx_value scope, zx_value args) {
   return u_pixels("ziran-outlined-", next, "");
 }
 
+static zx_value outlined_state(zx_value scope, zx_value args) {
+  return zxv_record("id", outlined_id(scope, args), "focus",
+                    mutable_state(zxv_boolean(0)));
+}
+
 static zx_value outlined_slot(zx_value scope, zx_value site, zx_value options,
                               zx_value name, const char *text_style) {
   zx_value fn = zxv_get(options, name);
@@ -2963,6 +2979,61 @@ static double text_lines(zx_value count, double initial) {
   return n;
 }
 
+/* The parts of a field that a role colors: what the theme says, else the usual color.
+ */
+static zx_value field_color(zx_value scope, zx_value style, const char *role,
+                            const char *fallback) {
+  zx_value color = material_role(scope, role);
+  return u_is_undefined(color) ? u_suffix(style, fallback)
+                               : material_color(style, color);
+}
+
+static zx_value field_focused(zx_value state, zx_value args) {
+  (void)args;
+  write_state(state, zxv_boolean(1));
+  return zxv_undefined();
+}
+
+static zx_value field_blurred(zx_value state, zx_value args) {
+  (void)args;
+  write_state(state, zxv_boolean(0));
+  return zxv_undefined();
+}
+
+/* The outline around a field. A raised label interrupts its top line. */
+static zx_value field_outline(zx_value scope, zx_value label, int raised, int focused,
+                              int error) {
+  const char *role = error ? "error" : focused ? "primary" : "outline";
+  const char *usual = error     ? "var(--md-sys-color-error,#b3261e)"
+                      : focused ? "var(--md-sys-color-primary,#6750a4)"
+                                : "var(--md-sys-color-outline,#79747e)";
+  const char *parts[] = {"flex:none;width:12px;border-radius:4px 0 0 4px;",
+                         "flex:none;max-width:calc(100% - 24px);padding:0 4px;",
+                         "flex:1;min-width:0;border-radius:0 4px 4px 0;"};
+  const char *open[] = {";border-right:none", ";border-left:none;border-right:none",
+                        ";border-left:none"};
+  zx_value pieces = zxv_array();
+  for (int i = 0; i < 3; i++) {
+    if (i == 1 && !zxv_truth(label)) {
+      continue;
+    }
+    zx_value style = u_suffix(zxv_string("box-sizing:border-box;"), parts[i]);
+    style = u_number_suffix(u_suffix(style, "border:"), focused ? 2 : 1, "px solid ");
+    style = u_suffix(field_color(scope, style, role, usual), open[i]);
+    if (i == 1 && raised) {
+      style = u_suffix(style, ";border-top:none");
+    }
+    u_push(pieces, u_element(zxv_string("div"), zxv_record("style", style),
+                             i == 1 ? zxv_list(label) : zxv_array()));
+  }
+  return u_element(
+      zxv_string("div"),
+      zxv_record("className", zxv_string("ziran-outlined-line"), "style",
+                 zxv_string("position:absolute;left:0;right:0;top:0;bottom:0;"
+                            "display:flex;pointer-events:none")),
+      pieces);
+}
+
 static zx_value emit_outlined_field(zx_value scope, zx_value site, zx_value options) {
   check_active(scope);
   zx_value value = u_get(options, "value"), change = u_get(options, "onValueChange");
@@ -2979,8 +3050,10 @@ static zx_value emit_outlined_field(zx_value scope, zx_value site, zx_value opti
   int readonly = zxv_truth(u_get(options, "readOnly"));
   int error = zxv_truth(u_get(options, "isError"));
   zx_value mode = outlined_mode(u_get(options, "keyboardOptions"));
-  zx_value id =
-      remember(scope, site, zxv_array(), zxv_bind(outlined_id, scope), zxv_undefined());
+  zx_value kept = remember(scope, site, zxv_array(), zxv_bind(outlined_state, scope),
+                           zxv_undefined());
+  zx_value id = u_get(kept, "id"), focus = u_get(kept, "focus");
+  int focused = enabled && zxv_truth(read_state(scope, focus));
   zx_value editor =
       u_node(single ? "input" : "textarea", "ziran-outlined-editor", zxv_undefined());
   control_semantics(editor, options);
@@ -2991,18 +3064,32 @@ static zx_value emit_outlined_field(zx_value scope, zx_value site, zx_value opti
   u_attr(editor, "aria-invalid", zxv_boolean(error));
   u_attr(editor, "disabled", zxv_boolean(!enabled));
   u_attr(editor, "readOnly", zxv_boolean(readonly));
+  u_attr(editor, "onFocus", zxv_bind(field_focused, focus));
+  u_attr(editor, "onBlur", zxv_bind(field_blurred, focus));
   if (enabled && !readonly) {
     u_attr(editor, "onInput", change);
   }
-  zx_value editor_style =
-      zxv_string("width:100%;min-width:0;padding:0;border:none;background:transparent;"
-                 "font-size:");
+  /* The text looks like any other text here. Its padding belongs to the editor, so a
+   * press anywhere between the lines of the outline starts editing. */
   double scale = font_scale(scope);
+  zx_value base = default_text_style(scope);
+  zx_value size = text_option(options, base, "fontSize"),
+           height = text_option(options, base, "lineHeight");
+  double letters = zxv_is_number(size) ? zxv_as_number(size) : 16;
+  double line = zxv_is_number(height) ? zxv_as_number(height) : 1.5 * letters;
+  line = line / letters * scaled_size(letters, scale);
+  zx_value editor_style = zxv_string(
+      "box-sizing:border-box;width:100%;min-width:0;padding:16px 0;border:none;"
+      "background:transparent;font-size:");
   editor_style =
-      u_number_suffix(editor_style, scaled_size(16, scale), "px;line-height:");
-  editor_style = u_number_suffix(editor_style, 1.5 * scaled_size(16, scale), "px");
+      u_number_suffix(editor_style, scaled_size(letters, scale), "px;line-height:");
+  editor_style = u_number_suffix(editor_style, line, "px");
   editor_style = selection_color(editor_style, ";color:", zxv_undefined(), "",
                                  material_role(scope, "onSurface"));
+  editor_style = field_color(scope, u_suffix(editor_style, ";caret-color:"),
+                             error ? "error" : "primary",
+                             error ? "var(--md-sys-color-error,#b3261e)"
+                                   : "var(--md-sys-color-primary,#6750a4)");
   if (!single) {
     double min = text_lines(u_get(options, "minLines"), 1);
     double max = text_lines(u_get(options, "maxLines"), 2147483647);
@@ -3011,36 +3098,53 @@ static zx_value emit_outlined_field(zx_value scope, zx_value site, zx_value opti
     }
     /* Native content sizing measures both explicit breaks and soft wraps. */
     u_attr(editor, "rows", zxv_number(min));
-    editor_style = u_number_suffix(
-        u_suffix(editor_style, ";field-sizing:content;min-height:"), min * 24, "px");
+    editor_style =
+        u_number_suffix(u_suffix(editor_style, ";field-sizing:content;min-height:"),
+                        min * line + 32, "px");
     if (max < 2147483647) {
-      editor_style =
-          u_number_suffix(u_suffix(editor_style, ";max-height:"), max * 24, "px");
+      editor_style = u_number_suffix(u_suffix(editor_style, ";max-height:"),
+                                     max * line + 32, "px");
     }
   }
   u_attr(editor, "style", editor_style);
   zx_value body = zxv_array(), row = zxv_array(), center = zxv_array();
-  zx_value label =
-      outlined_slot(scope, site, options, zxv_string("label"), "bodySmall");
-  if (zxv_truth(label)) {
+  /* The label rests where the text goes until there is some, or until it is edited. */
+  int raised = focused || u_length(value) > 0;
+  zx_value label = outlined_slot(scope, site, options, zxv_string("label"),
+                                 raised ? "bodySmall" : "bodyLarge");
+  int labelled = zxv_truth(label);
+  if (labelled) {
     zx_value caption = u_node("label", "ziran-outlined-label", label);
     u_attr(caption, "htmlFor", id);
-    u_attr(caption, "style", zxv_string("font-size:12px;padding:0 16px"));
-    u_push(body, caption);
+    zx_value style = zxv_string(raised ? "display:block;position:relative;top:-8px;"
+                                         "white-space:nowrap;color:"
+                                       : "display:block;position:relative;top:15px;"
+                                         "white-space:nowrap;color:");
+    style = field_color(scope, style,
+                        error     ? "error"
+                        : focused ? "primary"
+                                  : "onSurfaceVariant",
+                        error     ? "var(--md-sys-color-error,#b3261e)"
+                        : focused ? "var(--md-sys-color-primary,#6750a4)"
+                                  : "var(--md-sys-color-on-surface-variant,#49454f)");
+    u_attr(caption, "style", style);
+    label = caption;
   }
   zx_value leading =
       outlined_slot(scope, site, options, zxv_string("leadingIcon"), NULL);
   if (zxv_truth(leading)) {
     u_push(row, leading);
   }
-  if (!u_length(value)) {
+  if (!u_length(value) && (raised || !labelled)) {
     zx_value hint =
         outlined_slot(scope, site, options, zxv_string("placeholder"), "bodyLarge");
     if (zxv_truth(hint)) {
       zx_value overlay = u_node("div", "ziran-outlined-placeholder", hint);
+      zx_value style = zxv_string("position:absolute;left:0;top:16px;"
+                                  "pointer-events:none;color:");
       u_attr(overlay, "style",
-             zxv_string(
-                 "position:absolute;left:0;top:0;pointer-events:none;opacity:0.65"));
+             field_color(scope, style, "onSurfaceVariant",
+                         "var(--md-sys-color-on-surface-variant,#49454f)"));
       u_push(center, overlay);
     }
   }
@@ -3054,22 +3158,31 @@ static zx_value emit_outlined_field(zx_value scope, zx_value site, zx_value opti
   if (zxv_truth(trailing)) {
     u_push(row, trailing);
   }
-  zx_value border =
-      zxv_string("display:flex;align-items:center;gap:12px;min-height:56px;padding:"
-                 "4px 16px;box-sizing:border-box;border-radius:4px;border:1px solid ");
-  zx_value line = material_role(scope, error ? "error" : "outline");
-  border = !u_is_undefined(line)
-               ? material_color(border, line)
-               : u_suffix(border, error ? "var(--md-sys-color-error,#b3261e)"
-                                        : "var(--md-sys-color-outline,#79747e)");
-  u_push(body, u_element(zxv_string("div"), zxv_record("style", border), row));
+  u_push(row, field_outline(scope, label, raised, focused, error));
+  u_push(body,
+         u_element(
+             zxv_string("div"),
+             zxv_record("style",
+                        zxv_string(labelled ? "position:relative;display:flex;"
+                                              "align-items:center;gap:12px;margin-top:"
+                                              "8px;min-height:56px;padding:0 16px;"
+                                              "box-sizing:border-box"
+                                            : "position:relative;display:flex;"
+                                              "align-items:center;gap:12px;"
+                                              "min-height:56px;padding:0 16px;"
+                                              "box-sizing:border-box")),
+             row));
   zx_value support =
       outlined_slot(scope, site, options, zxv_string("supportingText"), "bodySmall");
   if (zxv_truth(support)) {
     zx_value note = u_node("div", "ziran-outlined-support", support);
     u_attr(note, "id", u_suffix(id, "-support"));
     u_attr(editor, "aria-describedby", u_suffix(id, "-support"));
-    u_attr(note, "style", zxv_string("padding:4px 16px;font-size:12px"));
+    u_attr(note, "style",
+           field_color(scope, zxv_string("padding:4px 16px;font-size:12px;color:"),
+                       error ? "error" : "onSurfaceVariant",
+                       error ? "var(--md-sys-color-error,#b3261e)"
+                             : "var(--md-sys-color-on-surface-variant,#49454f)"));
     u_push(body, note);
   }
   zx_value style = zxv_string(
