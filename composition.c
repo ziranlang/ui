@@ -657,6 +657,10 @@ static zx_value section_key(zx_value context, zx_value args) {
   return tag;
 }
 
+static zx_value measured_row(zx_value view, double index) {
+  return u_number_suffix(u_suffix(u_get(view, "id"), "-row-"), index, "");
+}
+
 static zx_value mounted_item(zx_value context, zx_value args) {
   zx_value index = u_at(args, 0), key = u_at(args, 1);
   zx_value props = u_get(context, "props"), render = u_get(props, "render");
@@ -671,8 +675,17 @@ static zx_value mounted_item(zx_value context, zx_value args) {
     }
   }
   zx_value inputs = zxv_list(render, index, u_get(props, "version"), type);
-  return group_result(u_get(context, "scope"), zxv_string("row"), key, inputs,
-                      zxv_bind(draw_item, inputs), COLLECT);
+  zx_value row = group_result(u_get(context, "scope"), zxv_string("row"), key, inputs,
+                              zxv_bind(draw_item, inputs), COLLECT);
+  zx_value view = u_get(props, "measured");
+  if (!u_is_object(view)) {
+    return row;
+  }
+  zx_value node = u_node("div", "", row);
+  u_attr(node, "id", measured_row(view, u_at_number(args, 0)));
+  u_attr(node, "data-ziran-measure", zxv_string("retain"));
+  u_attr(node, "style", u_get(view, "rowStyle"));
+  return node;
 }
 
 static zx_value measure_window(zx_value context, zx_value args) {
@@ -723,6 +736,9 @@ static zx_value build_list(zx_value parent, zx_value site, zx_value props,
     u_set(context, "sections", sections);
     u_number(options, "count", count);
     u_set(options, "rowKey", zxv_bind(section_key, context));
+    if (u_is_object(u_get(props, "measured"))) {
+      u_number(u_get(props, "measured"), "count", count);
+    }
   }
   zx_value node = zxv_call1(zxv_import("./content.c", "ui_virtual_list"), options);
   zx_value children = u_get(node, "children");
@@ -765,6 +781,177 @@ static zx_value lazy_viewport_style(zx_value options, zx_value args) {
   return u_number_suffix(style, u_num(edges, "left"), "px");
 }
 
+static zx_value viewport_init(zx_value, zx_value);
+static zx_value viewport_dispose(zx_value, zx_value);
+static zx_value axis_alignment(zx_value, int);
+
+/* Without an outside provider, a lazy column measures its own rows. The saved
+ * position is an item and an offset into it, so correcting the estimated height
+ * of a row above it cannot move what the reader sees. */
+static zx_value measured_heights(zx_value view, zx_value args) {
+  (void)args;
+  size_t count = (size_t)u_num(view, "count");
+  double gap = u_num(view, "gap"), sum = 0;
+  zx_value previous = u_get(view, "content"), content = zxv_array(),
+           heights = zxv_array();
+  size_t known = 0;
+  for (size_t i = 0; i < count; ++i) {
+    zx_value box = zxv_bounds(measured_row(view, (double)i));
+    zx_value height = zxv_truth(box)           ? u_get(box, "height")
+                      : i < u_length(previous) ? u_at(previous, i)
+                                               : zxv_null();
+    u_push(content, height);
+    if (zxv_is_number(height)) {
+      sum += zxv_as_number(height);
+      known++;
+    }
+  }
+  double estimate = known ? sum / (double)known : 64;
+  for (size_t i = 0; i < count; ++i) {
+    zx_value height = u_at(content, i);
+    u_push(heights,
+           zxv_number((zxv_is_number(height) ? zxv_as_number(height) : estimate) +
+                      (i + 1 < count ? gap : 0)));
+  }
+  u_set(view, "content", content);
+  u_set(view, "heights", heights);
+  return heights;
+}
+
+/* Saved state holds scalars, so one number carries the item index and, in its
+ * low 20 bits and fraction, the offset into that item. */
+enum { ITEM_SPAN = 1 << 20 };
+
+static zx_value list_position(double index, double offset) {
+  return zxv_number(index * ITEM_SPAN + fmin(offset, ITEM_SPAN - 1));
+}
+
+static void place_list(zx_value view) {
+  zx_value heights = u_get(view, "heights");
+  double position = u_num(u_get(view, "state"), "value"),
+         index = floor(position / ITEM_SPAN), top = position - index * ITEM_SPAN;
+  for (size_t i = 0; i < index && i < u_length(heights); ++i) {
+    top += u_at_number(heights, i);
+  }
+  top = round(top);
+  if (top != u_num(view, "top") &&
+      zxv_truth(zxv_call3(u_get(view, "move"), u_get(view, "id"), zxv_null(),
+                          zxv_number(top)))) {
+    u_number(view, "top", top);
+  }
+}
+
+static zx_value list_moved(zx_value view, zx_value args) {
+  zx_value target = u_get(u_at(args, 0), "currentTarget");
+  double top = u_num(target, "scrollTop"), asked = u_num(view, "top"),
+         limit = u_num(target, "scrollHeight") - u_num(target, "clientHeight");
+  /* A jump may stop early until the rows it passes have been measured. */
+  if (!zxv_truth(u_get(view, "active")) || top == asked ||
+      (asked > top && top >= limit)) {
+    return zxv_boolean(0);
+  }
+  u_number(view, "top", top);
+  zx_value heights = u_get(view, "heights");
+  size_t index = 0, count = u_length(heights);
+  while (index + 1 < count && top >= u_at_number(heights, index)) {
+    top -= u_at_number(heights, index++);
+  }
+  write_state(u_get(view, "state"), list_position((double)index, top));
+  return zxv_boolean(0);
+}
+
+static zx_value list_resized(zx_value view, zx_value args) {
+  (void)args;
+  if (zxv_truth(u_get(view, "active"))) {
+    u_set(view, "laid", zxv_boolean(1));
+    place_list(view);
+  }
+  return zxv_boolean(0);
+}
+
+static zx_value scroll_list(zx_value state, zx_value index) {
+  double at = zxv_is_number(index) ? zxv_as_number(index) : -1;
+  if (!(at >= 0) || floor(at) != at) {
+    zxv_throw(zxv_string("Expected a list item index"));
+  }
+  write_state(state, list_position(at, 0));
+  zx_value view = u_get(state, "view");
+  if (u_is_object(view) && zxv_truth(u_get(view, "active")) &&
+      zxv_truth(u_get(view, "laid"))) {
+    place_list(view);
+  }
+  return zxv_undefined();
+}
+
+static zx_value list_start(zx_value capture, zx_value args) {
+  (void)capture;
+  (void)args;
+  return mutable_state(zxv_number(0));
+}
+
+static zx_value measured_shell(zx_value options, zx_value args) {
+  return u_suffix(lazy_viewport_style(options, args),
+                  ";box-sizing:border-box;display:flex;flex-direction:column;"
+                  "overflow:hidden");
+}
+
+static double list_edge(zx_value padding, const char *edge) {
+  zx_value value = u_is_object(padding) ? u_get(padding, edge) : zxv_undefined();
+  return zxv_is_number(value) ? zxv_as_number(value) : 0;
+}
+
+static void emit_measured_list(zx_value scope, zx_value site, zx_value options,
+                               zx_value sections) {
+  zx_value holder = u_get(options, "state"), padding = u_get(options, "contentPadding");
+  zx_value state =
+      u_is_object(holder)
+          ? u_get(holder, "s")
+          : remember_saveable_state(scope, u_suffix(site, ":position"), zxv_array(),
+                                    zxv_bind(list_start, zxv_null()));
+  zx_value view =
+      remember(scope, u_suffix(site, ":list"), zxv_list(state),
+               zxv_bind(viewport_init, scope), zxv_bind(viewport_dispose, zxv_null()));
+  zx_value gap = u_get(options, "verticalArrangement");
+  u_set(state, "view", view);
+  u_set(view, "state", state);
+  u_set(view, "move", u_get(options, "move"));
+  u_number(view, "gap", zxv_is_number(gap) ? zxv_as_number(gap) : 0);
+  if (!zxv_is_number(u_get(view, "top"))) {
+    u_number(view, "top", 0);
+  }
+  u_set(view, "rowStyle",
+        zxv_concat(zxv_string("display:flex;flex-direction:column;width:100%;"
+                              "align-items:"),
+                   axis_alignment(u_get(options, "horizontalAlignment"), 0)));
+  zx_value props = zxv_record("id", u_suffix(u_get(view, "id"), "-items"), "rowHeight",
+                              zxv_bind(measured_heights, view), "measured", view);
+  zx_value list = compose_lazy_list(scope, site, props, sections);
+  zx_value style = zxv_string("box-sizing:border-box;width:100%;padding:");
+  const char *edges[] = {"top", "right", "bottom", "left"};
+  for (int i = 0; i < 4; ++i) {
+    style = u_number_suffix(style, list_edge(padding, edges[i]), "px ");
+  }
+  u_attr(list, "style", style);
+  u_attr(list, "onLayout", zxv_bind(list_resized, view));
+  zx_value area = u_node("div", "", list);
+  u_attr(area, "id", u_get(view, "id"));
+  u_attr(area, "style",
+         zxv_string("flex:1 1 auto;min-height:0;width:100%;overflow-x:hidden;"
+                    "overflow-y:auto"));
+  u_attr(area, "onScroll", zxv_bind(list_moved, view));
+  u_attr(area, "onScrollLayout", zxv_bind(list_resized, view));
+  zx_value shell = u_node("div", "", area);
+  if (u_is_object(u_get(options, "scaffoldPadding"))) {
+    u_attr(shell, "style", zxv_bind(measured_shell, options));
+  } else {
+    zx_value modifier = u_get(options, "modifier");
+    u_attr(shell, "style",
+           u_suffix(zxv_is_string(modifier) ? modifier : zxv_string(""),
+                    ";display:flex;flex-direction:column;overflow:hidden"));
+  }
+  emit_node(scope, shell);
+}
+
 static zx_value emit_lazy_column(zx_value scope, zx_value site, zx_value options,
                                  zx_value sections) {
   check_active(scope);
@@ -773,8 +960,12 @@ static zx_value emit_lazy_column(zx_value scope, zx_value site, zx_value options
     root = u_get(root, "parent");
   }
   zx_value layout = u_get(root, "layout");
+  if (u_is_undefined(layout)) {
+    emit_measured_list(scope, site, options, sections);
+    return zxv_undefined();
+  }
   if (!u_is_function(layout)) {
-    zxv_throw(zxv_string("LazyColumn requires a layout provider"));
+    zxv_throw(zxv_string("Expected a list layout function"));
   }
   zx_value props = zxv_call3(layout, site, options, sections);
   if (!u_is_object(props) || !zxv_is_string(u_get(props, "id"))) {
@@ -2523,6 +2714,8 @@ static void zx_module_init(void) {
       "Composition;"
       "\n"
       "export declare function "
+      "scrollList(state:State<any>,index:number):void;"
+      "export declare function "
       "emitLazyColumn(scope:Scope,site:string,options:any,sections:LazySection[]):void;"
       "\n"
       "export interface BoxScope {readonly __boxScope: unique symbol}\n"
@@ -2679,6 +2872,7 @@ static void zx_module_init(void) {
   zxv_export("emitButton", zxv_callback(emit_button));
   zxv_export("emitAlertDialog", zxv_callback(emit_alert_dialog));
   zxv_export("emitScaffold", zxv_callback(emit_scaffold));
+  zxv_export("scrollList", zxv_callback(scroll_list));
   zxv_export("emitLazyColumn", zxv_callback(emit_lazy_column));
   zxv_export("composeLazyList", zxv_callback(compose_lazy_list));
   zxv_export("composeList", zxv_callback(compose_list));
