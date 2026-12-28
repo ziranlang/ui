@@ -14,7 +14,7 @@
 - Each Compose screen keeps its own host context across redraws.
 - Compose draws measured charts, styled text, navigation, filter chips, switches and sliders. Box overlays stay within their parent.
 - Compose supports vector icons, icon buttons, horizontal dividers, colored chart bars and accessible labels.
-- Compose effects start after successful rendering and clean up on key changes or removal. Resume effects also stop when the activity pauses.
+- Compose effects start after successful rendering and clean up on key changes or removal. Resume effects also stop when the activity pauses. Hosts learn when a change came from an effect, so its frame isn’t lost.
 - Material surfaces, cards and list items inherit scoped colors and shapes.
 - FlowRow wraps items to fit the available width and spaces each line independently.
 - Outlined fields keep drafts across password reveal and support multiline input.

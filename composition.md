@@ -2,7 +2,10 @@
 
 `composition.c` builds a ZX UI child binding with `composeView(root)`. Pass a
 render function and a frame request callback to `createComposition`. Schedule
-an evaluation on the next frame in that callback. Mount the binding once and
+an evaluation on the next frame in that callback. Its argument is true when the
+change came from the composition itself, such as from an effect that has just
+started. The host is then still building the tree and won't see the change, so
+ask again from a new task. Mount the binding once and
 call `disposeComposition(root)` when the host removes it.
 
 The `image` variant of `emitMaterial` accepts a bundled bitmap as `painter`.

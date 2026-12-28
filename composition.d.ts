@@ -371,6 +371,6 @@ export declare function bindCompositionContext(arg0: Scope, arg1: object): void;
 
 export declare function createComposition(
   arg0: (arg0: Scope) => any,
-  arg1: () => void,
+  arg1: (arg0: boolean) => void,
   arg2?: (arg0: string, arg1: any, arg2: LazySection[]) => LazyWindow
 ): Composition;

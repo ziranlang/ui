@@ -367,10 +367,20 @@ static void finish_pass(zx_value root, zx_value pass) {
   }
 }
 
+static zx_value finish_bound(zx_value capture, zx_value args) {
+  (void)args;
+  finish_pass(u_at(capture, 0), u_at(capture, 1));
+  return zxv_undefined();
+}
+
 static zx_value invoke_render(zx_value scope, zx_value args) {
   (void)args;
   return zxv_call1(u_get(scope, "render"), scope);
 }
+
+/* Set while a composition draws or starts its effects. A state change made then is
+ * too late for the tree that the host is building. */
+static int drawing;
 
 static zx_value draw(zx_value scope, zx_value render) {
   if (zxv_truth(u_get(scope, "active"))) {
@@ -390,6 +400,8 @@ static zx_value draw(zx_value scope, zx_value render) {
   u_set(scope, "next", zxv_array());
   u_set(scope, "emitted", zxv_undefined());
   u_set(scope, "render", render);
+  int outer = drawing;
+  drawing = 1;
   zx_value result = zxv_protect(zxv_bind(invoke_render, scope));
   u_set(scope, "active", zxv_boolean(0));
   u_set(scope, "render", zxv_null());
@@ -405,7 +417,11 @@ static zx_value draw(zx_value scope, zx_value render) {
     u_set(scope, "view", u_at(result, 1));
   }
   if (boundary) {
-    finish_pass(scope, pass);
+    zx_value finished = zxv_protect(zxv_bind(finish_bound, zxv_list(scope, pass)));
+    drawing = outer;
+    if (!zxv_truth(u_at(finished, 0))) {
+      zxv_throw(u_at(finished, 1));
+    }
   } else if (!zxv_truth(u_at(result, 0))) {
     zxv_throw(u_at(result, 1));
   }
@@ -530,7 +546,7 @@ static zx_value write_state(zx_value state, zx_value value) {
   for (size_t i = 0; i < u_length(pending); ++i) {
     zx_value request = u_get(u_at(pending, i), "request");
     if (u_is_function(request)) {
-      zxv_call0(request);
+      zxv_call1(request, zxv_boolean(drawing));
     }
   }
   return zxv_boolean(1);
@@ -2920,7 +2936,8 @@ static void zx_module_init(void) {
       "export declare function compositionContext(scope:Scope):unknown;\n"
       "export interface State<T> { readonly __state: T }\n"
       "export declare function "
-      "createComposition(render:(scope:Scope)=>any,requestFrame:()=>void,"
+      "createComposition(render:(scope:Scope)=>any,requestFrame:(drawing:boolean)=>"
+      "void,"
       "layout?:(site:string,options:any,sections:LazySection[])=>LazyWindow):"
       "Composition;"
       "\n"

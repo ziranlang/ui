@@ -26,7 +26,9 @@ export function main() {
   const root = createComposition(
     (scope) => {
       readState(scope, parent);
-      if (!readState(scope, visible)) return null;
+      if (!readState(scope, visible)) {
+        return null;
+      }
       const before = events.length;
       const result = composeGroup(scope, "row", 1, [], (row) => {
         draws++;
@@ -41,7 +43,9 @@ export function main() {
         return name;
       });
       check(events.length === before, "effects ran during composition");
-      if (result === "bad") throw new Error("failed parent");
+      if (result === "bad") {
+        throw new Error("failed parent");
+      }
       return result;
     },
     () => {}
@@ -72,6 +76,31 @@ export function main() {
   disposeComposition(root);
   disposeComposition(root);
   check(events.join() === "+a0,-a0,+b1,-b1,+b1,-b1", "dispose once");
+  const requests: boolean[] = [];
+  const target = mutableState(0);
+  const shown = mutableState(0);
+  const late = createComposition(
+    (scope) => {
+      const next = readState(scope, target);
+      composeEffect(scope, "follow", [next], () => {
+        writeState(shown, next);
+        return () => {};
+      });
+      return readState(scope, shown);
+    },
+    (drawing) => {
+      requests.push(drawing);
+    }
+  );
+  const follow = composeView(late);
+  check(follow() === 0 && requests.length === 0, "nothing changed yet");
+  writeState(target, 3);
+  check(requests.join() === "false", "a change between frames");
+  check(follow() === 0 && requests.join() === "false,true", "an effect's change");
+  check(follow() === 3 && requests.length === 2, "the frame after the effect");
+  writeState(shown, 4);
+  check(requests.join() === "false,true,false", "drawing has ended");
+  disposeComposition(late);
   const phase = mutableState(0);
   const keys = [1];
   let starts = 0;
@@ -88,7 +117,9 @@ export function main() {
           };
         });
       }
-      if (step === 0 || step === 2) throw new Error("abandoned render");
+      if (step === 0 || step === 2) {
+        throw new Error("abandoned render");
+      }
       return step;
     },
     () => {}
