@@ -365,6 +365,8 @@ export declare function emitLinear(
 
 export declare function emitBox(arg0: Scope, arg1: string, arg2: BoxOptions): void;
 
+export declare function setFontScale(arg0: Composition, arg1: number): void;
+
 export declare function compositionContext(arg0: Scope): unknown;
 
 export declare function bindCompositionContext(arg0: Scope, arg1: object): void;

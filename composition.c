@@ -575,6 +575,24 @@ static zx_value bind_context(zx_value root, zx_value owner) {
   return zxv_undefined();
 }
 
+/* The size of text that the reader chose, as Compose's sp follows it. */
+static zx_value set_font_scale(zx_value root, zx_value scale) {
+  if (zxv_truth(u_get(root, "parent")) || !zxv_is_number(scale) ||
+      !isfinite(zxv_as_number(scale)) || zxv_as_number(scale) <= 0) {
+    zxv_throw(zxv_string("Expected a composition root and positive font scale"));
+  }
+  u_set(root, "fontScale", scale);
+  return zxv_undefined();
+}
+
+static double font_scale(zx_value scope) {
+  while (zxv_truth(u_get(scope, "parent"))) {
+    scope = u_get(scope, "parent");
+  }
+  zx_value scale = u_get(scope, "fontScale");
+  return u_is_undefined(scale) ? 1 : zxv_as_number(scale);
+}
+
 static zx_value current_context(zx_value scope) {
   check_active(scope);
   while (zxv_truth(u_get(scope, "parent"))) {
@@ -1806,15 +1824,15 @@ static zx_value text_option(zx_value options, zx_value base, const char *name) {
   return value;
 }
 
-static zx_value text_metric(zx_value style, zx_value value, const char *prop,
-                            const char *unit) {
+static zx_value text_metric(zx_value style, zx_value value, double scale,
+                            const char *prop, const char *unit) {
   if (u_is_undefined(value) || u_is_null(value)) {
     return style;
   }
   if (!zxv_is_number(value) || !isfinite(zxv_as_number(value))) {
     zxv_throw(zxv_string("Invalid text metric"));
   }
-  return u_number_suffix(u_suffix(style, prop), zxv_as_number(value), unit);
+  return u_number_suffix(u_suffix(style, prop), zxv_as_number(value) * scale, unit);
 }
 
 static zx_value emit_text(zx_value scope, zx_value options) {
@@ -1831,11 +1849,12 @@ static zx_value emit_text(zx_value scope, zx_value options) {
   if (!u_is_undefined(color)) {
     style = material_color(u_suffix(style, ";color:"), color);
   }
-  style =
-      text_metric(style, text_option(options, base, "fontSize"), ";font-size:", "px");
-  style =
-      text_metric(style, text_option(options, base, "fontWeight"), ";font-weight:", "");
-  style = text_metric(style, text_option(options, base, "letterSpacing"),
+  double scale = font_scale(scope);
+  style = text_metric(style, text_option(options, base, "fontSize"), scale,
+                      ";font-size:", "px");
+  style = text_metric(style, text_option(options, base, "fontWeight"), 1,
+                      ";font-weight:", "");
+  style = text_metric(style, text_option(options, base, "letterSpacing"), scale,
                       ";letter-spacing:", "px");
   zx_value height = text_option(options, base, "lineHeight"),
            size = text_option(options, base, "fontSize");
@@ -1845,7 +1864,7 @@ static zx_value emit_text(zx_value scope, zx_value options) {
       zxv_is_number(size) && zxv_as_number(height) < zxv_as_number(size) * 1.2) {
     height = zxv_number(ceil(zxv_as_number(size) * 1.2));
   }
-  style = text_metric(style, height, ";line-height:", "px");
+  style = text_metric(style, height, scale, ";line-height:", "px");
   zx_value alignment = text_option(options, base, "textAlign");
   if (zxv_is_string(alignment)) {
     style = zxv_concat(u_suffix(style, ";text-align:"), alignment);
@@ -2449,8 +2468,11 @@ static zx_value emit_snackbar(zx_value scope, zx_value options) {
            fg = material_role(scope, "inverseOnSurface");
   zx_value style = zxv_string(
       "box-sizing:border-box;width:100%;max-width:600px;min-height:48px;padding:14px "
-      "16px;border-radius:4px;font-size:14px;line-height:20px;letter-spacing:0.2px;"
-      "box-shadow:0 3px 5px rgba(0,0,0,0.3);background:");
+      "16px;border-radius:4px;letter-spacing:0.2px;"
+      "box-shadow:0 3px 5px rgba(0,0,0,0.3);font-size:");
+  double scale = font_scale(scope);
+  style = u_number_suffix(style, 14 * scale, "px;line-height:");
+  style = u_number_suffix(style, 20 * scale, "px;background:");
   style = material_color(style, u_is_undefined(bg) ? zxv_number(0xffe6e0e9) : bg);
   style = material_color(u_suffix(style, ";color:"),
                          u_is_undefined(fg) ? zxv_number(0xff322f35) : fg);
@@ -2923,7 +2945,10 @@ static zx_value emit_outlined_field(zx_value scope, zx_value site, zx_value opti
   }
   zx_value editor_style =
       zxv_string("width:100%;min-width:0;padding:0;border:none;background:transparent;"
-                 "font-size:16px;line-height:24px");
+                 "font-size:");
+  double scale = font_scale(scope);
+  editor_style = u_number_suffix(editor_style, 16 * scale, "px;line-height:");
+  editor_style = u_number_suffix(editor_style, 24 * scale, "px");
   editor_style = selection_color(editor_style, ";color:", zxv_undefined(), "",
                                  material_role(scope, "onSurface"));
   if (!single) {
@@ -3016,6 +3041,7 @@ static void zx_module_init(void) {
       "export interface Scope { readonly __scope: unique symbol }\n"
       "export declare function bindCompositionContext(scope:Scope,owner:object):void;\n"
       "export declare function compositionContext(scope:Scope):unknown;\n"
+      "export declare function setFontScale(root:Composition,scale:number):void;\n"
       "export interface State<T> { readonly __state: T }\n"
       "export declare function "
       "createComposition(render:(scope:Scope)=>any,requestFrame:(drawing:boolean)=>"
@@ -3172,6 +3198,7 @@ static void zx_module_init(void) {
   zxv_export("createComposition", zxv_callback(create_composition));
   zxv_export("bindCompositionContext", zxv_callback(bind_context));
   zxv_export("compositionContext", zxv_callback(current_context));
+  zxv_export("setFontScale", zxv_callback(set_font_scale));
   zxv_export("emitBox", zxv_callback(emit_box));
   zxv_export("emitLinear", zxv_callback(emit_linear));
   zxv_export("emitFlowRow", zxv_callback(emit_flow_row));
