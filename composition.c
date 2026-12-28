@@ -2584,7 +2584,7 @@ static zx_value emit_linear_progress(zx_value scope, zx_value options) {
 }
 
 /* Material's single-line snackbar. The host's modifier surrounds its margin. */
-static zx_value emit_snackbar(zx_value scope, zx_value options) {
+static zx_value emit_snackbar(zx_value scope, zx_value site, zx_value options) {
   zx_value bg = material_role(scope, "inverseSurface"),
            fg = material_role(scope, "inverseOnSurface");
   zx_value style = zxv_string(
@@ -2597,7 +2597,21 @@ static zx_value emit_snackbar(zx_value scope, zx_value options) {
   style = material_color(style, u_is_undefined(bg) ? zxv_number(0xffe6e0e9) : bg);
   style = material_color(u_suffix(style, ";color:"),
                          u_is_undefined(fg) ? zxv_number(0xff322f35) : fg);
-  zx_value bar = u_node("div", "ziran-snackbar", u_get(options, "text"));
+  zx_value body = u_get(options, "text"), trailing = u_get(options, "trailingContent");
+  if (u_is_function(trailing)) {
+    zx_value message = u_node("span", "", body);
+    u_attr(message, "style", zxv_string("flex:1;min-width:0"));
+    zx_value actions = styled_slot(scope, site, zxv_string("trailingContent"), trailing,
+                                   "labelLarge", zxv_undefined());
+    zx_value controls = u_node("div", "", actions);
+    u_attr(controls, "style", zxv_string("display:flex;align-items:center"));
+    body = zxv_list(message, controls);
+    style = u_suffix(style,
+                     ";display:flex;align-items:center;gap:8px;padding:0 8px 0 16px");
+  }
+  zx_value bar = u_element(zxv_string("div"),
+                           zxv_record("className", zxv_string("ziran-snackbar")),
+                           u_is_function(trailing) ? body : zxv_list(body));
   u_attr(bar, "style", style);
   u_attr(bar, "role", zxv_string("status"));
   u_attr(bar, "aria-live", zxv_string("polite"));
@@ -2623,7 +2637,7 @@ static zx_value emit_material(zx_value scope, zx_value site, zx_value variant,
     return emit_linear_progress(scope, options);
   }
   if (u_is(variant, "snackbar")) {
-    return emit_snackbar(scope, options);
+    return emit_snackbar(scope, site, options);
   }
   if (u_is(variant, "divider")) {
     zx_value thickness = u_get(options, "thickness"), color = u_get(options, "color");

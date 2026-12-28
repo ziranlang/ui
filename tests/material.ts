@@ -88,5 +88,29 @@ export function main() {
     "updated action"
   );
   disposeComposition(root);
+  const snack = createComposition(
+    (s) =>
+      emitMaterial(s, "saved", "snackbar", {
+        text: "Saved",
+        trailingContent: (slot) =>
+          emitButton(slot, "undo", "text", {
+            onClick: () => {
+              pressed++;
+            },
+            content: () => "Undo"
+          })
+      }),
+    () => {}
+  );
+  const bar = composeView(snack)().children[0];
+  const undo = bar.children[1].children[0];
+  check(
+    bar.children[0].children[0] === "Saved" && undo.children[0] === "Undo",
+    "snackbar slots"
+  );
+  const before = pressed;
+  undo.props.onClick();
+  check(pressed === before + 1, "snackbar action");
+  disposeComposition(snack);
   print("Material composition passed");
 }
