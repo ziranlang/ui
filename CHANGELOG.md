@@ -9,7 +9,7 @@
 - Material checkboxes can handle changes directly or leave activation to a toggleable row.
 - Determinate progress bars display themed tracks and expose their current value and control state to assistive technology.
 - Compose charts accept taps and horizontal drags while allowing vertical scrolling.
-- Compose rows and columns retain independent scroll positions and keep content padding inside the scrolling area.
+- Compose rows that scroll sideways stay inside their column and keep each child whole. Compose rows and columns retain independent scroll positions and keep content padding inside the scrolling area.
 - Clickable Compose rows, columns and boxes expose accessible labels and selection state.
 - Each Compose screen keeps its own host context across redraws.
 - Compose draws measured charts, styled text, navigation, filter chips, switches and sliders. Box overlays stay within their parent.

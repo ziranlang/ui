@@ -1317,12 +1317,13 @@ static zx_value scroll_viewport(zx_value scope, zx_value site, zx_value options,
   u_set(view, "state", state);
   u_set(view, "horizontal", horizontal);
   u_set(view, "move", move);
-  zx_value node = u_node("div", "", child);
+  zx_value node = u_node("div", zxv_truth(horizontal) ? "ziran-scroll-row" : "", child);
   u_attr(node, "id", u_get(view, "id"));
   u_attr(node, "style",
          u_suffix(u_get(scroll, "outer"),
                   zxv_truth(horizontal)
-                      ? ";min-width:0;overflow-x:auto;overflow-y:hidden"
+                      ? ";min-width:0;max-width:100%;overflow-x:auto;"
+                        "overflow-y:hidden"
                       : ";min-height:0;display:flex;flex-direction:column;"
                         "overflow-y:auto;overflow-x:hidden"));
   u_attr(node, "onScroll", zxv_bind(viewport_moved, view));

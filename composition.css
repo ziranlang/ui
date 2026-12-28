@@ -2,3 +2,8 @@
 .ziran-material-dialog::backdrop {
   background: rgba(0, 0, 0, 0.6);
 }
+
+/* A row that scrolls sideways has room for the whole of each child. */
+.ziran-scroll-row > div > * {
+  flex-shrink: 0;
+}
