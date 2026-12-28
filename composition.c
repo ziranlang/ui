@@ -1253,7 +1253,8 @@ static zx_value scroll_viewport(zx_value scope, zx_value site, zx_value options,
          u_suffix(u_get(scroll, "outer"),
                   zxv_truth(horizontal)
                       ? ";min-width:0;overflow-x:auto;overflow-y:hidden"
-                      : ";min-height:0;overflow-y:auto;overflow-x:hidden"));
+                      : ";min-height:0;display:flex;flex-direction:column;"
+                        "overflow-y:auto;overflow-x:hidden"));
   u_attr(node, "onScroll", zxv_bind(viewport_moved, view));
   u_attr(node, "onScrollLayout", zxv_bind(viewport_layout, view));
   return node;
@@ -1297,10 +1298,11 @@ static zx_value emit_linear(zx_value scope, zx_value site, zx_value axis,
                        axis_alignment(arrangement, 1));
   }
   zx_value scroll = u_get(options, "scroll");
+  /* Short content fills the viewport, so its arrangement can center it. */
   if (!u_is_undefined(scroll)) {
     style = zxv_concat(u_suffix(style, zxv_truth(u_get(scroll, "horizontal"))
                                            ? ";width:max-content;min-width:100%;"
-                                           : ";min-height:100%;"),
+                                           : ";flex:1 0 auto;"),
                        u_get(scroll, "inner"));
   }
   zx_value receiver =
