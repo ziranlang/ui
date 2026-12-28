@@ -78,7 +78,24 @@ static zx_value key_tuple(zx_value keys) {
   return tuple;
 }
 
-static int snapshot_key(zx_value key, zx_value kind) {
+/* A key part that is no scalar crosses as plain data too. Its group starts afresh when
+ * the host has no such form for it. */
+static zx_value encoded_key(zx_value key, zx_value encode) {
+  zx_value result = zxv_array();
+  for (size_t i = 0; i < u_length(key); ++i) {
+    zx_value part = u_at(key, i);
+    if (!scalar(part)) {
+      part = u_is_function(encode) ? zxv_call1(encode, part) : zxv_undefined();
+      if (u_is_undefined(part)) {
+        return zxv_undefined();
+      }
+    }
+    u_push(result, part);
+  }
+  return result;
+}
+
+static int snapshot_key(zx_value key, zx_value kind, int decodes) {
   if (!u_is(kind, "keyed")) {
     return scalar(key);
   }
@@ -86,7 +103,7 @@ static int snapshot_key(zx_value key, zx_value kind) {
     return 0;
   }
   for (size_t i = 0; i < u_length(key); ++i) {
-    if (!scalar(u_at(key, i))) {
+    if (!scalar(u_at(key, i)) && !decodes) {
       return 0;
     }
   }
@@ -94,7 +111,7 @@ static int snapshot_key(zx_value key, zx_value kind) {
 }
 
 /* ENCODE turns a value that is not a scalar into plain data, for a host that writes the
- * snapshot down. It throws for a value it does not know. */
+ * snapshot down. It gives undefined for a value it does not know. */
 static zx_value save_scope(zx_value scope, zx_value encode) {
   if (zxv_truth(u_get(scope, "active")) || zxv_truth(u_get(scope, "disposed"))) {
     zxv_throw(zxv_string("Cannot save an active or disposed composition"));
@@ -123,21 +140,25 @@ static zx_value save_scope(zx_value scope, zx_value encode) {
       kind = zxv_string("state");
       payload = u_get(value, "value");
       if (!scalar(payload)) {
-        if (!u_is_function(encode)) {
+        payload = u_is_function(encode) ? zxv_call1(encode, payload) : zxv_undefined();
+        if (u_is_undefined(payload)) {
           zxv_throw(zxv_string("Unsupported saved state value"));
         }
-        payload = zxv_call1(encode, payload);
       }
     } else {
       continue;
     }
-    if (!snapshot_key(key, kind)) {
+    if (u_is(kind, "keyed") && u_is_function(encode)) {
+      key = encoded_key(key, encode);
+      if (u_is_undefined(key)) {
+        continue;
+      }
+    } else if (!snapshot_key(key, kind, 0)) {
       if (!u_length(payload)) {
         continue;
       }
       zxv_throw(zxv_string("Unsupported saved group key"));
-    }
-    if (u_is(kind, "keyed")) {
+    } else if (u_is(kind, "keyed")) {
       key = key_tuple(key);
     }
     u_push(result, zxv_list(u_get(slot, "site"), key, kind, payload));
@@ -163,7 +184,7 @@ static zx_value restore_scope(zx_value scope, zx_value saved) {
   for (size_t i = 0; i < u_length(saved); ++i) {
     zx_value entry = u_at(saved, i);
     if (!zxv_is_array(entry) || u_length(entry) != 4 ||
-        !snapshot_key(u_at(entry, 1), u_at(entry, 2)) ||
+        !snapshot_key(u_at(entry, 1), u_at(entry, 2), u_is_function(decoder(scope))) ||
         !(zxv_is_string(u_at(entry, 0)) || zxv_is_number(u_at(entry, 0)))) {
       zxv_throw(zxv_string("Invalid saved composition entry"));
     }
@@ -185,13 +206,27 @@ static zx_value restore_composition(zx_value root, zx_value saved, zx_value deco
   return restore_scope(root, saved);
 }
 
+static int saved_key(zx_value scope, zx_value saved, zx_value key, int keyed) {
+  if (!keyed || u_length(saved) != u_length(key)) {
+    return !keyed && zxv_equal(saved, key);
+  }
+  for (size_t i = 0; i < u_length(saved); ++i) {
+    zx_value part = u_at(saved, i);
+    if (!zxv_equal(scalar(part) ? part : zxv_call1(decoder(scope), part),
+                   u_at(key, i))) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
 static zx_value consume(zx_value scope, zx_value site, zx_value key, zx_value kind) {
   zx_value pending = u_get(scope, "pending");
   for (size_t i = 0; i < u_length(pending); ++i) {
     zx_value entry = u_at(pending, i);
     if (zxv_truth(entry) && zxv_equal(u_at(entry, 0), site) &&
         zxv_equal(u_at(entry, 2), kind) &&
-        same_key(u_at(entry, 1), key, u_is(kind, "keyed"))) {
+        saved_key(scope, u_at(entry, 1), key, u_is(kind, "keyed"))) {
       zxv_set(pending, zxv_number(i), zxv_null());
       zx_value payload = u_at(entry, 3);
       return !u_is(kind, "state") || scalar(payload)
