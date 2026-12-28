@@ -2,8 +2,7 @@
 
 ## [Unreleased]
 
-- Compose dialogs, switches, navigation labels and text slots use Material sizes, type styles and colors. Tall dialogs scroll while their buttons stay visible.
-- Compose layers keep their paint order, and rows with weighted children fill the available width.
+- Compose dialogs, switches, navigation labels and text slots use Material sizes, type styles and colors. Tall dialogs scroll while their buttons stay visible. Compose layers keep their paint order, and rows with weighted children fill the available width.
 - Compose cards support corner-to-corner gradients, and canvases fill circles with radial gradients.
 - Compose images display bundled bitmaps with sizing, alignment and alternative text. Snackbars show queued messages in theme colors.
 - Scrolling lists follow scaffold bar heights and keep their own background and size. They measure their own rows, jump to an item and restore each list’s position.
@@ -18,7 +17,6 @@
 - Compose effects start after successful rendering and clean up on key changes or removal. Resume effects also stop when the activity pauses.
 - Material surfaces, cards and list items inherit scoped colors and shapes.
 - FlowRow wraps items to fit the available width and spaces each line independently.
-
 - Outlined fields keep drafts across password reveal and support multiline input.
 - Material buttons disable actions and preserve their content when enabled again.
 - Alert dialogs retain their content and actions while open and handle Back, Escape and outside presses.
