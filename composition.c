@@ -952,7 +952,9 @@ static zx_value list_position(double index, double offset) {
   return zxv_number(index * ITEM_SPAN + fmin(offset, ITEM_SPAN - 1));
 }
 
-static void place_list(zx_value view) {
+/* SHORT marks a move whose place has not been reported yet. The rows may still be
+ * shorter than they turn out to be, and then the move ends early. */
+static void place_list(zx_value view, int again) {
   zx_value heights = u_get(view, "heights");
   double position = u_num(u_get(view, "state"), "value"),
          index = floor(position / ITEM_SPAN), top = position - index * ITEM_SPAN;
@@ -960,10 +962,11 @@ static void place_list(zx_value view) {
     top += u_at_number(heights, i);
   }
   top = round(top);
-  if (top != u_num(view, "top") &&
+  if ((again || top != u_num(view, "top")) &&
       zxv_truth(zxv_call3(u_get(view, "move"), u_get(view, "id"), zxv_null(),
                           zxv_number(top)))) {
     u_number(view, "top", top);
+    u_set(view, "short", zxv_boolean(1));
   }
 }
 
@@ -971,9 +974,20 @@ static zx_value list_moved(zx_value view, zx_value args) {
   zx_value target = u_get(u_at(args, 0), "currentTarget");
   double top = u_num(target, "scrollTop"), asked = u_num(view, "top"),
          limit = u_num(target, "scrollHeight") - u_num(target, "clientHeight");
-  /* A jump may stop early until the rows it passes have been measured. */
-  if (!zxv_truth(u_get(view, "active")) || top == asked ||
-      (asked > top && top >= limit)) {
+  if (!zxv_truth(u_get(view, "active"))) {
+    return zxv_boolean(0);
+  }
+  /* A jump may stop early until the rows it passes have been measured. The report can
+   * arrive after they were, so a short jump is tried again before it counts as a
+   * scroll. */
+  int early = asked > top && top >= limit;
+  if (!early && asked > top && zxv_truth(u_get(view, "short"))) {
+    u_set(view, "short", zxv_boolean(0));
+    place_list(view, 1);
+    return zxv_boolean(0);
+  }
+  u_set(view, "short", zxv_boolean(early));
+  if (top == asked || early) {
     return zxv_boolean(0);
   }
   u_number(view, "top", top);
@@ -990,7 +1004,7 @@ static zx_value list_resized(zx_value view, zx_value args) {
   (void)args;
   if (zxv_truth(u_get(view, "active"))) {
     u_set(view, "laid", zxv_boolean(1));
-    place_list(view);
+    place_list(view, zxv_truth(u_get(view, "short")));
   }
   return zxv_boolean(0);
 }
@@ -1004,7 +1018,7 @@ static zx_value scroll_list(zx_value state, zx_value index) {
   zx_value view = u_get(state, "view");
   if (u_is_object(view) && zxv_truth(u_get(view, "active")) &&
       zxv_truth(u_get(view, "laid"))) {
-    place_list(view);
+    place_list(view, 0);
   }
   return zxv_undefined();
 }
@@ -1044,6 +1058,7 @@ static void emit_measured_list(zx_value scope, zx_value site, zx_value options,
   u_number(view, "gap", zxv_is_number(gap) ? zxv_as_number(gap) : 0);
   if (!zxv_is_number(u_get(view, "top"))) {
     u_number(view, "top", 0);
+    u_set(view, "short", zxv_boolean(0));
   }
   u_set(view, "rowStyle",
         zxv_concat(zxv_string("display:flex;flex-direction:column;width:100%;"
