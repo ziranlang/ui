@@ -78,7 +78,7 @@ export function main() {
   check(layers.length === 3 && layers[0].children.length === 0, "empty decoration");
   check(
     layers[0].props.style.includes(
-      "width:24px;height:12px;background:red;grid-column:1;grid-row:1"
+      "width:24px;height:12px;background:red;position:relative;grid-column:1;grid-row:1"
     ),
     "decoration size and placement"
   );

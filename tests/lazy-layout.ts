@@ -67,14 +67,11 @@ export function main() {
   writeState(active, false);
   check(view() === undefined && window().length === 0, "remove emitted list");
   disposeComposition(root);
-  const missing = createComposition(render, () => {});
-  let error = false;
-  try {
-    composeView(missing)();
-  } catch (e) {
-    error = String(e).includes("layout provider");
-  }
-  check(error, "missing layout provider");
-  disposeComposition(missing);
+  const own = createComposition(render, () => {});
+  check(
+    composeView(own)().length === 2 && layouts === 2,
+    "lists measure their own rows"
+  );
+  disposeComposition(own);
   print("ZX lazy layout passed");
 }

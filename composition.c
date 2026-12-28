@@ -1024,6 +1024,10 @@ static zx_value layout_modifier(zx_value style, zx_value options) {
 
 /* Place each direct child in one grid cell. Keep sized elements as grid items
  * so percentages resolve against the Box. Never mutate retained child props. */
+static int u_contains(zx_value style, const char *text) {
+  return zxv_as_number(zxv_method1(style, "indexOf", zxv_string(text))) >= 0;
+}
+
 static void box_items(zx_value items, zx_value child) {
   if (zxv_is_array(child)) {
     for (size_t i = 0; i < u_length(child); i++) {
@@ -1034,7 +1038,9 @@ static void box_items(zx_value items, zx_value child) {
   if (u_is_undefined(child) || u_is_null(child)) {
     return;
   }
-  zx_value placement = zxv_string("grid-column:1;grid-row:1");
+  /* Positioned siblings paint in order, so a child that matches the parent's size
+   * stays below the children after it. */
+  zx_value placement = zxv_string("position:relative;grid-column:1;grid-row:1");
   zx_value props = u_is_object(child) ? u_get(child, "props") : zxv_undefined();
   if (u_is_object(props)) {
     zx_value style = u_get(props, "style");
@@ -1045,7 +1051,10 @@ static void box_items(zx_value items, zx_value child) {
         zxv_set(copy, key, zxv_get(props, key));
       }
       if (zxv_is_string(style)) {
-        placement = zxv_concat(u_suffix(style, ";"), placement);
+        placement = zxv_concat(u_suffix(style, ";"),
+                               u_contains(style, "position:absolute")
+                                   ? zxv_string("grid-column:1;grid-row:1")
+                                   : placement);
       }
       u_set(copy, "style", placement);
       u_push(items, u_element(u_get(child, "tag"), copy, u_get(child, "children")));
@@ -1250,6 +1259,20 @@ static zx_value scroll_viewport(zx_value scope, zx_value site, zx_value options,
   return node;
 }
 
+static int has_weight(zx_value child) {
+  if (zxv_is_array(child)) {
+    for (size_t i = 0; i < u_length(child); i++) {
+      if (has_weight(u_at(child, i))) {
+        return 1;
+      }
+    }
+    return 0;
+  }
+  zx_value props = u_is_object(child) ? u_get(child, "props") : zxv_undefined();
+  zx_value style = u_is_object(props) ? u_get(props, "style") : zxv_undefined();
+  return zxv_is_string(style) && u_contains(style, "flex-grow:");
+}
+
 static zx_value emit_linear(zx_value scope, zx_value site, zx_value axis,
                             zx_value options) {
   check_active(scope);
@@ -1280,7 +1303,6 @@ static zx_value emit_linear(zx_value scope, zx_value site, zx_value axis,
                                            : ";min-height:100%;"),
                        u_get(scroll, "inner"));
   }
-  style = layout_modifier(style, options);
   zx_value receiver =
       column ? u_get(scope, "columnReceiver") : u_get(scope, "rowReceiver");
   if (u_is_undefined(receiver)) {
@@ -1292,6 +1314,11 @@ static zx_value emit_linear(zx_value scope, zx_value site, zx_value axis,
     }
   }
   zx_value children = layout_slot(scope, site, axis, content, receiver);
+  /* A weighted child divides the row's available width, so the row takes all of it. */
+  if (!column && u_is_undefined(scroll) && has_weight(children)) {
+    style = u_suffix(style, ";width:100%");
+  }
+  style = layout_modifier(style, options);
   zx_value node = u_node("div", "", children);
   u_attr(node, "style", style);
   corner_gradient(scope, site, node, options);
@@ -1418,8 +1445,74 @@ static zx_value material_role(zx_value scope, const char *role) {
   return u_is_object(scheme) ? zxv_get(scheme, zxv_string(role)) : zxv_undefined();
 }
 
+/* Material components set the default text style of their slots. */
+static zx_value draw_styled(zx_value capture, zx_value args) {
+  zx_value scope = u_at(args, 0), receiver = u_at(capture, 2);
+  u_set(scope, "textStyle", u_at(capture, 1));
+  return u_is_undefined(receiver) ? zxv_call1(u_at(capture, 0), scope)
+                                  : zxv_call2(u_at(capture, 0), scope, receiver);
+}
+
+static zx_value styled_slot(zx_value scope, zx_value site, zx_value name, zx_value fn,
+                            const char *text_style, zx_value receiver) {
+  zx_value inputs =
+      zxv_list(fn, text_style ? zxv_string(text_style) : zxv_undefined(), receiver);
+  return group_result(scope, site, name, inputs, zxv_bind(draw_styled, inputs),
+                      COLLECT);
+}
+
+static zx_value default_text_style(zx_value scope) {
+  zx_value typography = material_value(scope, zxv_string("typography"));
+  while (u_is_object(typography) && zxv_truth(scope)) {
+    zx_value role = u_get(scope, "textStyle");
+    if (zxv_is_string(role)) {
+      return zxv_get(typography, role);
+    }
+    scope = u_get(scope, "parent");
+  }
+  return u_is_object(typography) ? u_get(typography, "bodyLarge") : zxv_undefined();
+}
+
+/* A color at Material's disabled emphasis. */
+static zx_value faded(zx_value color, int alpha) {
+  uint32_t value = (uint32_t)zxv_as_number(color);
+  return zxv_number((double)((value & 0xffffffu) | ((uint32_t)alpha << 24)));
+}
+
+/* Material's contentColorFor. A color outside the scheme keeps the inherited one. */
+static zx_value content_color_for(zx_value scope, zx_value background) {
+  static const char *const pairs[][2] = {
+      {"primary", "onPrimary"},
+      {"secondary", "onSecondary"},
+      {"tertiary", "onTertiary"},
+      {"background", "onBackground"},
+      {"error", "onError"},
+      {"primaryContainer", "onPrimaryContainer"},
+      {"secondaryContainer", "onSecondaryContainer"},
+      {"tertiaryContainer", "onTertiaryContainer"},
+      {"errorContainer", "onErrorContainer"},
+      {"inverseSurface", "inverseOnSurface"},
+      {"surface", "onSurface"},
+      {"surfaceVariant", "onSurfaceVariant"},
+      {"surfaceBright", "onSurface"},
+      {"surfaceContainer", "onSurface"},
+      {"surfaceContainerHigh", "onSurface"},
+      {"surfaceContainerHighest", "onSurface"},
+      {"surfaceContainerLow", "onSurface"},
+      {"surfaceContainerLowest", "onSurface"},
+      {"surfaceDim", "onSurface"},
+  };
+  for (size_t i = 0; i < u_count(pairs); i++) {
+    zx_value role = material_role(scope, pairs[i][0]);
+    if (!u_is_undefined(role) && zxv_equal(role, background)) {
+      return material_role(scope, pairs[i][1]);
+    }
+  }
+  return zxv_undefined();
+}
+
 static void list_content(zx_value scope, zx_value site, zx_value options,
-                         const char *slot, zx_value nodes) {
+                         const char *slot, const char *text_style, zx_value nodes) {
   zx_value key = zxv_string(slot), fn = zxv_get(options, key);
   if (!u_is_function(fn)) {
     if ((u_is_undefined(fn) || u_is_null(fn)) && strcmp(slot, "headlineContent")) {
@@ -1427,12 +1520,12 @@ static void list_content(zx_value scope, zx_value site, zx_value options,
     }
     zxv_throw(zxv_string("Expected composable ListItem slot"));
   }
-  zx_value body = group_result(scope, site, key, zxv_list(fn), fn, COLLECT);
+  zx_value body = styled_slot(scope, site, key, fn, text_style, zxv_undefined());
   u_push(nodes, u_node("div", slot, body));
 }
 
 static zx_value outlined_id(zx_value, zx_value);
-static zx_value outlined_slot(zx_value, zx_value, zx_value, zx_value);
+static zx_value outlined_slot(zx_value, zx_value, zx_value, zx_value, const char *);
 static double text_lines(zx_value, double);
 
 static void control_semantics(zx_value node, zx_value options) {
@@ -1471,6 +1564,52 @@ static void control_semantics(zx_value node, zx_value options) {
       u_attr(node, "aria-selected", flag);
     }
   }
+}
+
+static zx_value role_style(zx_value scope, zx_value style, const char *property,
+                           const char *role, double fallback) {
+  zx_value color = material_role(scope, role);
+  return material_color(u_suffix(style, property),
+                        u_is_undefined(color) ? zxv_number(fallback) : color);
+}
+
+/* Material draws its own track and thumb. The input above them stays invisible and
+ * keeps focus, activation and accessibility. */
+static zx_value switch_face(zx_value scope, zx_value options, zx_value input, int on,
+                            int enabled) {
+  zx_value track = zxv_string(
+      "position:absolute;left:0;top:0;width:52px;height:32px;box-sizing:border-box;"
+      "border-radius:16px;border:2px solid ");
+  track = on ? role_style(scope, track, "", "primary", 0xff6750a4)
+             : role_style(scope, track, "", "outline", 0xff79747e);
+  track = on ? role_style(scope, track, ";background:", "primary", 0xff6750a4)
+             : role_style(scope, track, ";background:", "surfaceContainerHighest",
+                          0xffe6e0e9);
+  zx_value thumb =
+      zxv_string(on ? "position:absolute;left:24px;top:4px;width:24px;height:24px;"
+                      "border-radius:12px"
+                    : "position:absolute;left:8px;top:8px;width:16px;height:16px;"
+                      "border-radius:8px");
+  thumb = on ? role_style(scope, thumb, ";background:", "onPrimary", 0xffffffff)
+             : role_style(scope, thumb, ";background:", "outline", 0xff79747e);
+  zx_value back = u_node("div", "ziran-switch-track", zxv_undefined()),
+           knob = u_node("div", "ziran-switch-thumb", zxv_undefined());
+  u_attr(back, "style", track);
+  u_attr(knob, "style", thumb);
+  zx_value parts = zxv_array();
+  u_push(parts, back);
+  u_push(parts, knob);
+  u_push(parts, input);
+  zx_value face = u_node("div", "ziran-switch-face", parts);
+  u_attr(
+      face, "style",
+      layout_modifier(
+          zxv_string(enabled ? "position:relative;width:52px;height:32px;margin:8px 0;"
+                               "flex-shrink:0"
+                             : "position:relative;width:52px;height:32px;margin:8px 0;"
+                               "flex-shrink:0;opacity:.38"),
+          options));
+  return face;
 }
 
 static zx_value emit_control(zx_value scope, zx_value site, zx_value options,
@@ -1515,9 +1654,11 @@ static zx_value emit_control(zx_value scope, zx_value site, zx_value options,
     u_attr(node, "step",
            count && high > low ? zxv_to_string(zxv_number((high - low) / (count + 1)))
                                : zxv_string("any"));
-    u_attr(
-        node, "style",
-        layout_modifier(zxv_string("width:100%;min-width:0;min-height:48px"), options));
+    zx_value style = zxv_string("width:100%;min-width:0;min-height:48px");
+    style = role_style(scope, style, ";accent-color:", "primary", 0xff6750a4);
+    style =
+        role_style(scope, style, ";border-color:", "secondaryContainer", 0xffe8def8);
+    u_attr(node, "style", layout_modifier(style, options));
     if (enabled) {
       u_attr(node, "onInput", change);
       zx_value done = u_get(options, "onValueChangeFinished");
@@ -1529,16 +1670,24 @@ static zx_value emit_control(zx_value scope, zx_value site, zx_value options,
     u_attr(node, "type", zxv_string("checkbox"));
     u_attr(node, "role", zxv_string(checkbox ? "checkbox" : "switch"));
     u_attr(node, "checked", u_get(options, "checked"));
-    const char *style = "width:52px;height:32px;border-radius:16px";
     if (checkbox) {
-      style = "width:20px;height:20px;margin:14px";
+      zx_value style = zxv_string("width:20px;height:20px;margin:14px");
       if (u_is_null(change)) {
         // The enclosing toggleable row owns focus and activation.
         u_attr(node, "aria-hidden", zxv_string("true"));
-        style = "width:20px;height:20px;margin:2px;pointer-events:none";
+        style = zxv_string("width:20px;height:20px;margin:2px;pointer-events:none");
       }
+      style = role_style(scope, style, ";accent-color:", "primary", 0xff6750a4);
+      style = role_style(scope, style, ";color:", "onPrimary", 0xffffffff);
+      style =
+          role_style(scope, style, ";border-color:", "onSurfaceVariant", 0xff49454f);
+      u_attr(node, "style", layout_modifier(style, options));
+    } else {
+      u_attr(
+          node, "style",
+          zxv_string("position:absolute;left:0;top:0;width:52px;height:32px;margin:0;"
+                     "opacity:0"));
     }
-    u_attr(node, "style", layout_modifier(zxv_string(style), options));
     if (u_is_null(change)) {
       enabled = 0;
     }
@@ -1547,6 +1696,10 @@ static zx_value emit_control(zx_value scope, zx_value site, zx_value options,
     }
   }
   u_attr(node, "disabled", zxv_boolean(!enabled));
+  if (!slider && !checkbox) {
+    node = switch_face(scope, options, node, zxv_truth(u_get(options, "checked")),
+                       enabled);
+  }
   emit_node(scope, node);
   return zxv_undefined();
 }
@@ -1577,10 +1730,7 @@ static zx_value emit_text(zx_value scope, zx_value options) {
   }
   zx_value base = u_get(options, "style");
   if (u_is_undefined(base)) {
-    zx_value typography = material_value(scope, zxv_string("typography"));
-    if (u_is_object(typography)) {
-      base = u_get(typography, "bodyLarge");
-    }
+    base = default_text_style(scope);
   }
   zx_value style = zxv_string("display:block;min-width:0");
   zx_value color = text_option(options, base, "color");
@@ -1593,7 +1743,14 @@ static zx_value emit_text(zx_value scope, zx_value options) {
       text_metric(style, text_option(options, base, "fontWeight"), ";font-weight:", "");
   style = text_metric(style, text_option(options, base, "letterSpacing"),
                       ";letter-spacing:", "px");
-  zx_value height = text_option(options, base, "lineHeight");
+  zx_value height = text_option(options, base, "lineHeight"),
+           size = text_option(options, base, "fontSize");
+  /* Compose trims the first and last line to the font, so a style's smaller line height
+   * never cuts large text. */
+  if (u_is_undefined(u_get(options, "lineHeight")) && zxv_is_number(height) &&
+      zxv_is_number(size) && zxv_as_number(height) < zxv_as_number(size) * 1.2) {
+    height = zxv_number(ceil(zxv_as_number(size) * 1.2));
+  }
   style = text_metric(style, height, ";line-height:", "px");
   zx_value alignment = text_option(options, base, "textAlign");
   if (zxv_is_string(alignment)) {
@@ -1617,7 +1774,8 @@ static zx_value emit_text(zx_value scope, zx_value options) {
   } else {
     style = u_suffix(style, ";white-space:pre-wrap");
   }
-  if (!u_is(overflow, "visible")) {
+  if (!u_is(overflow, "visible") &&
+      (max < 2147483647 || (!u_is_undefined(wrap) && !zxv_truth(wrap)))) {
     style = u_suffix(style, ";overflow:hidden");
     if (u_is(overflow, "ellipsis")) {
       style = u_suffix(style, ";text-overflow:ellipsis");
@@ -1686,7 +1844,8 @@ static zx_value emit_selection(zx_value scope, zx_value site, zx_value options,
   zx_value colors = u_get(options, "colors"), body = zxv_array();
   zx_value style =
       zxv_string(chip ? "display:flex;align-items:center;gap:8px;min-height:32px;"
-                        "border-radius:8px;padding:0 16px"
+                        "margin:8px 0;box-sizing:border-box;border-radius:8px;"
+                        "padding:0 16px"
                       : "display:flex;flex-direction:column;align-items:center;justify-"
                         "content:center;flex:1;min-width:0;gap:4px;min-height:64px;"
                         "background:transparent;border:none");
@@ -1701,12 +1860,13 @@ static zx_value emit_selection(zx_value scope, zx_value site, zx_value options,
       style = selection_color(style, ";background:", colors, "containerColor",
                               material_role(scope, "secondaryContainer"));
     }
-    zx_value leading = outlined_slot(scope, site, options, zxv_string("leadingIcon"));
+    zx_value leading =
+        outlined_slot(scope, site, options, zxv_string("leadingIcon"), NULL);
     if (zxv_truth(leading)) {
       u_push(body, leading);
     }
   } else {
-    zx_value icon = outlined_slot(scope, site, options, zxv_string("icon"));
+    zx_value icon = outlined_slot(scope, site, options, zxv_string("icon"), NULL);
     if (u_is_undefined(icon)) {
       zxv_throw(zxv_string("Navigation item requires icon"));
     }
@@ -1730,7 +1890,8 @@ static zx_value emit_selection(zx_value scope, zx_value site, zx_value options,
   }
   zx_value always = u_get(options, "alwaysShowLabel");
   if (chip || selected || u_is_undefined(always) || zxv_truth(always)) {
-    zx_value label = outlined_slot(scope, site, options, zxv_string("label"));
+    zx_value label = outlined_slot(scope, site, options, zxv_string("label"),
+                                   chip ? "labelLarge" : "labelMedium");
     if (!u_is_undefined(label)) {
       u_push(body, label);
     } else if (chip) {
@@ -1738,7 +1899,8 @@ static zx_value emit_selection(zx_value scope, zx_value site, zx_value options,
     }
   }
   if (chip) {
-    zx_value trailing = outlined_slot(scope, site, options, zxv_string("trailingIcon"));
+    zx_value trailing =
+        outlined_slot(scope, site, options, zxv_string("trailingIcon"), NULL);
     if (zxv_truth(trailing)) {
       u_push(body, trailing);
     }
@@ -2291,7 +2453,7 @@ static zx_value emit_material(zx_value scope, zx_value site, zx_value variant,
     bg = material_role(scope, card ? "surfaceContainerHighest" : "surface");
   }
   if (u_is_undefined(fg)) {
-    fg = material_role(scope, "onSurface");
+    fg = content_color_for(scope, bg);
   }
   if (!u_is_undefined(bg)) {
     style = material_color(u_suffix(style, ";background:"), bg);
@@ -2314,18 +2476,18 @@ static zx_value emit_material(zx_value scope, zx_value site, zx_value variant,
   }
   zx_value body = zxv_array();
   if (list) {
-    list_content(scope, site, options, "leadingContent", body);
+    list_content(scope, site, options, "leadingContent", NULL, body);
     zx_value labels = zxv_array();
-    list_content(scope, site, options, "overlineContent", labels);
-    list_content(scope, site, options, "headlineContent", labels);
-    list_content(scope, site, options, "supportingContent", labels);
+    list_content(scope, site, options, "overlineContent", "labelSmall", labels);
+    list_content(scope, site, options, "headlineContent", "bodyLarge", labels);
+    list_content(scope, site, options, "supportingContent", "bodyMedium", labels);
     zx_value text =
         u_element(zxv_string("div"),
                   zxv_record("className", zxv_string("ziran-list-labels")), labels);
     u_attr(text, "style",
            zxv_string("display:flex;flex-direction:column;flex:1;min-width:0"));
     u_push(body, text);
-    list_content(scope, site, options, "trailingContent", body);
+    list_content(scope, site, options, "trailingContent", NULL, body);
   } else if (card) {
     zx_value receiver = u_get(scope, "columnReceiver");
     if (u_is_undefined(receiver)) {
@@ -2406,7 +2568,9 @@ static zx_value emit_button(zx_value scope, zx_value site, zx_value variant,
   } else if (text || outlined || icon) {
     style = u_suffix(style, "transparent");
   } else if (!enabled) {
-    style = u_suffix(style, "rgba(29,27,32,0.12)");
+    zx_value color = material_role(scope, "onSurface");
+    style = u_is_undefined(color) ? u_suffix(style, "rgba(29,27,32,0.12)")
+                                  : material_color(style, faded(color, 31));
   } else {
     style = u_suffix(style, filled ? "var(--md-sys-color-primary,#6750a4)"
                                    : "var(--md-sys-color-secondary-container,#e8def8)");
@@ -2417,7 +2581,9 @@ static zx_value emit_button(zx_value scope, zx_value site, zx_value variant,
   } else if (icon) {
     style = u_suffix(style, enabled ? "inherit" : "inherit;opacity:0.38");
   } else if (!enabled) {
-    style = u_suffix(style, "rgba(29,27,32,0.38)");
+    zx_value color = material_role(scope, "onSurface");
+    style = u_is_undefined(color) ? u_suffix(style, "rgba(29,27,32,0.38)")
+                                  : material_color(style, faded(color, 97));
   } else if (tonal) {
     style = u_suffix(style, "var(--md-sys-color-on-secondary-container,#1d192b)");
   } else {
@@ -2430,7 +2596,8 @@ static zx_value emit_button(zx_value scope, zx_value site, zx_value variant,
     receiver = zxv_record("axis", zxv_string("row"));
     u_set(scope, "rowReceiver", receiver);
   }
-  zx_value body = layout_slot(scope, site, zxv_string("button"), content, receiver);
+  zx_value body = styled_slot(scope, site, zxv_string("button"), content,
+                              icon ? NULL : "labelLarge", receiver);
   zx_value node = u_node("button", "ziran-button", body);
   u_attr(node, "type", zxv_string("button"));
   u_attr(node, "style", style);
@@ -2451,6 +2618,7 @@ static zx_value emit_alert_dialog(zx_value scope, zx_value site, zx_value option
     zxv_throw(zxv_string("AlertDialog requires onDismissRequest and confirmButton"));
   }
   const char *names[] = {"icon", "title", "text", "dismissButton", "confirmButton"};
+  const char *styles[] = {NULL, "headlineSmall", "bodyMedium", NULL, NULL};
   zx_value body = zxv_array(), actions = zxv_array();
   for (size_t i = 0; i < u_count(names); i++) {
     zx_value name = zxv_string(names[i]);
@@ -2461,8 +2629,21 @@ static zx_value emit_alert_dialog(zx_value scope, zx_value site, zx_value option
     if (!u_is_function(fn)) {
       zxv_throw(zxv_concat(zxv_string("Expected AlertDialog slot "), name));
     }
-    zx_value child = group_result(scope, site, name, zxv_list(fn), fn, COLLECT);
+    zx_value child = styled_slot(scope, site, name, fn, styles[i], zxv_undefined());
     if (!u_is_null(child) && !u_is_undefined(child)) {
+      if (i < 3) {
+        zx_value part = u_node("div", "", child);
+        u_attr(part, "style",
+               selection_color(zxv_string(i == 0 ? "display:flex;justify-content:center"
+                                          : i == 1 ? "min-width:0"
+                                                   : "display:flex;flex-direction:"
+                                                     "column;min-width:0;min-height:0"),
+                               ";color:", zxv_undefined(), "",
+                               material_role(scope, i == 0   ? "secondary"
+                                                    : i == 1 ? "onSurface"
+                                                             : "onSurfaceVariant")));
+        child = part;
+      }
       u_push(i < 3 ? body : actions, child);
     }
   }
@@ -2479,8 +2660,13 @@ static zx_value emit_alert_dialog(zx_value scope, zx_value site, zx_value option
   u_attr(dialog, "aria-modal", zxv_boolean(1));
   u_attr(dialog, "closedby", zxv_string("any"));
   u_attr(dialog, "onCancel", dismiss);
-  u_attr(dialog, "style",
-         zxv_string("display:flex;flex-direction:column;gap:16px;padding:24px"));
+  zx_value style = zxv_string(
+      "display:flex;flex-direction:column;gap:16px;padding:24px;"
+      "box-sizing:border-box;border:none;border-radius:28px;"
+      "max-width:min(560px,calc(100vw - 48px));max-height:calc(100vh - 48px)");
+  style = selection_color(style, ";background:", zxv_undefined(), "",
+                          material_role(scope, "surfaceContainerHigh"));
+  u_attr(dialog, "style", style);
   emit_node(scope, dialog);
   return zxv_undefined();
 }
@@ -2538,7 +2724,16 @@ static zx_value emit_scaffold(zx_value scope, zx_value site, zx_value slots,
     u_push(layers, snack);
   }
   zx_value node = u_node("div", "", layers);
-  u_attr(node, "style", zxv_string("position:relative;width:100%;height:100%"));
+  zx_value style = zxv_string("position:relative;width:100%;height:100%"),
+           background = material_role(scope, "background");
+  if (!u_is_undefined(background)) {
+    style = material_color(u_suffix(style, ";background:"), background);
+    zx_value color = material_role(scope, "onBackground");
+    if (!u_is_undefined(color)) {
+      style = material_color(u_suffix(style, ";color:"), color);
+    }
+  }
+  u_attr(node, "style", style);
   emit_node(scope, node);
   return zxv_undefined();
 }
@@ -2556,7 +2751,7 @@ static zx_value outlined_id(zx_value scope, zx_value args) {
 }
 
 static zx_value outlined_slot(zx_value scope, zx_value site, zx_value options,
-                              zx_value name) {
+                              zx_value name, const char *text_style) {
   zx_value fn = zxv_get(options, name);
   if (u_is_null(fn) || u_is_undefined(fn)) {
     return zxv_undefined();
@@ -2564,7 +2759,7 @@ static zx_value outlined_slot(zx_value scope, zx_value site, zx_value options,
   if (!u_is_function(fn)) {
     zxv_throw(zxv_concat(zxv_string("Expected OutlinedTextField slot "), name));
   }
-  return group_result(scope, site, name, zxv_list(fn), fn, COLLECT);
+  return styled_slot(scope, site, name, fn, text_style, zxv_undefined());
 }
 
 static zx_value outlined_mode(zx_value keyboard) {
@@ -2633,6 +2828,8 @@ static zx_value emit_outlined_field(zx_value scope, zx_value site, zx_value opti
   zx_value editor_style =
       zxv_string("width:100%;min-width:0;padding:0;border:none;background:transparent;"
                  "font-size:16px;line-height:24px");
+  editor_style = selection_color(editor_style, ";color:", zxv_undefined(), "",
+                                 material_role(scope, "onSurface"));
   if (!single) {
     double min = text_lines(u_get(options, "minLines"), 1);
     double max = text_lines(u_get(options, "maxLines"), 2147483647);
@@ -2650,19 +2847,22 @@ static zx_value emit_outlined_field(zx_value scope, zx_value site, zx_value opti
   }
   u_attr(editor, "style", editor_style);
   zx_value body = zxv_array(), row = zxv_array(), center = zxv_array();
-  zx_value label = outlined_slot(scope, site, options, zxv_string("label"));
+  zx_value label =
+      outlined_slot(scope, site, options, zxv_string("label"), "bodySmall");
   if (zxv_truth(label)) {
     zx_value caption = u_node("label", "ziran-outlined-label", label);
     u_attr(caption, "htmlFor", id);
     u_attr(caption, "style", zxv_string("font-size:12px;padding:0 16px"));
     u_push(body, caption);
   }
-  zx_value leading = outlined_slot(scope, site, options, zxv_string("leadingIcon"));
+  zx_value leading =
+      outlined_slot(scope, site, options, zxv_string("leadingIcon"), NULL);
   if (zxv_truth(leading)) {
     u_push(row, leading);
   }
   if (!u_length(value)) {
-    zx_value hint = outlined_slot(scope, site, options, zxv_string("placeholder"));
+    zx_value hint =
+        outlined_slot(scope, site, options, zxv_string("placeholder"), "bodyLarge");
     if (zxv_truth(hint)) {
       zx_value overlay = u_node("div", "ziran-outlined-placeholder", hint);
       u_attr(overlay, "style",
@@ -2676,17 +2876,19 @@ static zx_value emit_outlined_field(zx_value scope, zx_value site, zx_value opti
                         zxv_record("style",
                                    zxv_string("position:relative;flex:1;min-width:0")),
                         center));
-  zx_value trailing = outlined_slot(scope, site, options, zxv_string("trailingIcon"));
+  zx_value trailing =
+      outlined_slot(scope, site, options, zxv_string("trailingIcon"), NULL);
   if (zxv_truth(trailing)) {
     u_push(row, trailing);
   }
   zx_value border =
       zxv_string("display:flex;align-items:center;gap:12px;min-height:56px;padding:"
-                 "12px 16px;border-radius:4px;border:1px solid ");
+                 "4px 16px;box-sizing:border-box;border-radius:4px;border:1px solid ");
   border = u_suffix(border, error ? "var(--md-sys-color-error,#b3261e)"
                                   : "var(--md-sys-color-outline,#79747e)");
   u_push(body, u_element(zxv_string("div"), zxv_record("style", border), row));
-  zx_value support = outlined_slot(scope, site, options, zxv_string("supportingText"));
+  zx_value support =
+      outlined_slot(scope, site, options, zxv_string("supportingText"), "bodySmall");
   if (zxv_truth(support)) {
     zx_value note = u_node("div", "ziran-outlined-support", support);
     u_attr(note, "id", u_suffix(id, "-support"));
