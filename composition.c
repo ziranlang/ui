@@ -2831,6 +2831,7 @@ static zx_value emit_alert_dialog(zx_value scope, zx_value site, zx_value option
   zx_value style = zxv_string(
       "display:flex;flex-direction:column;gap:16px;padding:24px;"
       "box-sizing:border-box;border:none;border-radius:28px;"
+      "width:fit-content;min-width:min(280px,calc(100vw - 48px));"
       "max-width:min(560px,calc(100vw - 48px));max-height:calc(100vh - 48px)");
   style = selection_color(style, ";background:", zxv_undefined(), "",
                           material_role(scope, "surfaceContainerHigh"));
