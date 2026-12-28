@@ -593,6 +593,42 @@ static double font_scale(zx_value scope) {
   return u_is_undefined(scale) ? 1 : zxv_as_number(scale);
 }
 
+/* Compose enlarges small text by the whole scale and large text by less, so headings
+ * still fit. These are the sizes it gives at each scale. */
+static double scaled_size(double size, double scale) {
+  static const double from[] = {0, 8, 10, 12, 14, 18, 20, 24, 30, 100};
+  static const double scales[] = {1, 1.15, 1.3, 1.5, 1.8, 2};
+  static const double to[][10] = {
+      {0, 8, 10, 12, 14, 18, 20, 24, 30, 100},
+      {0, 9.2, 11.5, 13.8, 16.4, 19.8, 21.8, 25.2, 30, 100},
+      {0, 10.4, 13, 15.6, 18.8, 21.6, 23.6, 26.4, 30, 100},
+      {0, 12, 15, 18, 22, 24, 26, 28, 30, 100},
+      {0, 14.4, 18, 21.6, 24.4, 27.6, 30.8, 32.8, 34.8, 100},
+      {0, 16, 20, 24, 26, 30, 34, 36, 38, 100},
+  };
+  double wanted = fabs(size);
+  if (scale < 1.03 || scale > 2) {
+    return size * scale;
+  }
+  if (wanted >= 100) {
+    return size;
+  }
+  size_t row = 1, column = 1;
+  while (scale > scales[row]) {
+    row++;
+  }
+  while (wanted > from[column]) {
+    column++;
+  }
+  double down = (scale - scales[row - 1]) / (scales[row] - scales[row - 1]);
+  double across = (wanted - from[column - 1]) / (from[column] - from[column - 1]);
+  double low =
+      to[row - 1][column - 1] + (to[row][column - 1] - to[row - 1][column - 1]) * down;
+  double high = to[row - 1][column] + (to[row][column] - to[row - 1][column]) * down;
+  /* Sizes keep four decimals, as steps of a table in binary do not. */
+  return copysign(round((low + (high - low) * across) * 1e4) / 1e4, size);
+}
+
 static zx_value current_context(zx_value scope) {
   check_active(scope);
   while (zxv_truth(u_get(scope, "parent"))) {
@@ -1824,15 +1860,15 @@ static zx_value text_option(zx_value options, zx_value base, const char *name) {
   return value;
 }
 
-static zx_value text_metric(zx_value style, zx_value value, double scale,
-                            const char *prop, const char *unit) {
+static zx_value text_metric(zx_value style, zx_value value, const char *prop,
+                            const char *unit) {
   if (u_is_undefined(value) || u_is_null(value)) {
     return style;
   }
   if (!zxv_is_number(value) || !isfinite(zxv_as_number(value))) {
     zxv_throw(zxv_string("Invalid text metric"));
   }
-  return u_number_suffix(u_suffix(style, prop), zxv_as_number(value) * scale, unit);
+  return u_number_suffix(u_suffix(style, prop), zxv_as_number(value), unit);
 }
 
 static zx_value emit_text(zx_value scope, zx_value options) {
@@ -1850,21 +1886,34 @@ static zx_value emit_text(zx_value scope, zx_value options) {
     style = material_color(u_suffix(style, ";color:"), color);
   }
   double scale = font_scale(scope);
-  style = text_metric(style, text_option(options, base, "fontSize"), scale,
-                      ";font-size:", "px");
-  style = text_metric(style, text_option(options, base, "fontWeight"), 1,
-                      ";font-weight:", "");
-  style = text_metric(style, text_option(options, base, "letterSpacing"), scale,
-                      ";letter-spacing:", "px");
-  zx_value height = text_option(options, base, "lineHeight"),
-           size = text_option(options, base, "fontSize");
+  zx_value size = text_option(options, base, "fontSize"),
+           height = text_option(options, base, "lineHeight"),
+           spacing = text_option(options, base, "letterSpacing");
   /* Compose trims the first and last line to the font, so a style's smaller line height
    * never cuts large text. */
   if (u_is_undefined(u_get(options, "lineHeight")) && zxv_is_number(height) &&
       zxv_is_number(size) && zxv_as_number(height) < zxv_as_number(size) * 1.2) {
     height = zxv_number(ceil(zxv_as_number(size) * 1.2));
   }
-  style = text_metric(style, height, scale, ";line-height:", "px");
+  /* Lines grow with their letters. */
+  if (zxv_is_number(height)) {
+    double line = zxv_as_number(height);
+    double letters = zxv_is_number(size) ? zxv_as_number(size) : 0;
+    height = zxv_number(
+        letters > 0 ? round(line / letters * scaled_size(letters, scale) * 1e4) / 1e4
+                    : scaled_size(line, scale));
+  }
+  if (zxv_is_number(size)) {
+    size = zxv_number(scaled_size(zxv_as_number(size), scale));
+  }
+  if (zxv_is_number(spacing)) {
+    spacing = zxv_number(scaled_size(zxv_as_number(spacing), scale));
+  }
+  style = text_metric(style, size, ";font-size:", "px");
+  style =
+      text_metric(style, text_option(options, base, "fontWeight"), ";font-weight:", "");
+  style = text_metric(style, spacing, ";letter-spacing:", "px");
+  style = text_metric(style, height, ";line-height:", "px");
   zx_value alignment = text_option(options, base, "textAlign");
   if (zxv_is_string(alignment)) {
     style = zxv_concat(u_suffix(style, ";text-align:"), alignment);
@@ -2471,8 +2520,8 @@ static zx_value emit_snackbar(zx_value scope, zx_value options) {
       "16px;border-radius:4px;letter-spacing:0.2px;"
       "box-shadow:0 3px 5px rgba(0,0,0,0.3);font-size:");
   double scale = font_scale(scope);
-  style = u_number_suffix(style, 14 * scale, "px;line-height:");
-  style = u_number_suffix(style, 20 * scale, "px;background:");
+  style = u_number_suffix(style, scaled_size(14, scale), "px;line-height:");
+  style = u_number_suffix(style, 20 / 14.0 * scaled_size(14, scale), "px;background:");
   style = material_color(style, u_is_undefined(bg) ? zxv_number(0xffe6e0e9) : bg);
   style = material_color(u_suffix(style, ";color:"),
                          u_is_undefined(fg) ? zxv_number(0xff322f35) : fg);
@@ -2947,8 +2996,9 @@ static zx_value emit_outlined_field(zx_value scope, zx_value site, zx_value opti
       zxv_string("width:100%;min-width:0;padding:0;border:none;background:transparent;"
                  "font-size:");
   double scale = font_scale(scope);
-  editor_style = u_number_suffix(editor_style, 16 * scale, "px;line-height:");
-  editor_style = u_number_suffix(editor_style, 24 * scale, "px");
+  editor_style =
+      u_number_suffix(editor_style, scaled_size(16, scale), "px;line-height:");
+  editor_style = u_number_suffix(editor_style, 1.5 * scaled_size(16, scale), "px");
   editor_style = selection_color(editor_style, ";color:", zxv_undefined(), "",
                                  material_role(scope, "onSurface"));
   if (!single) {
