@@ -38,7 +38,7 @@ function bench(
   );
   let input = field(render, 0);
   input.onSelectionChange({ anchor: 0, caret: 0 });
-  const prefix = "**bold** [label](https://ziran-lang.org) ";
+  const prefix = "**bold** [label](https://ziran.run) ";
   const body =
     "ordinary paragraph text!".repeat(styled ? 200 : 4) +
     (styled ? "abcdefghijklmnopqrstuvwxy" : "abcdefghijklmnopqrstuvwxyzabcdefghij");
@@ -167,7 +167,7 @@ function joins() {
 
 function styledEdits() {
   const head = "# Heading\n- [x] done\n";
-  const tail = "\n[link](https://ziran-lang.org)\n_untouched_";
+  const tail = "\n[link](https://ziran.run)\n_untouched_";
   let source = head + "**café😀abc**" + tail;
   const state = ui_rich_editor_state();
   const render: any = ui_rich_editor(
